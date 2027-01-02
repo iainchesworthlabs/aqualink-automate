@@ -13,6 +13,7 @@ An ESP32-C6 that answers the AquaLink panel as one Jandy JXi heater (address `0x
 | `web/index.html` | The web page. The board and the bench tool serve the same file |
 | `test/` | Tests of `core/`, and a simulator that runs it on a PC |
 | `tools/bench.py` | Joins the board to the AquaLink emulator, and shows the web page on the PC |
+| `tools/app_demo.py` | Joins the simulator to the Aqualink Automate app on one simulated link, and checks that the app shows what the bridge does |
 
 ## Test and run without a board
 
@@ -21,6 +22,14 @@ cmake -S test -B /tmp/heater-bridge -G Ninja && cmake --build /tmp/heater-bridge
 ctest --test-dir /tmp/heater-bridge
 python3 tools/bench.py --simulate /tmp/heater-bridge/heater_bridge_simulator   # http://127.0.0.1:8090
 ```
+
+## Test it with the app
+
+```bash
+python3 tools/app_demo.py --simulate /tmp/heater-bridge/heater_bridge_simulator --app <path of aqualink-automate>
+```
+
+This takes less than a minute, on Linux only. The app listens and sends nothing. Use `--part pages` to open both web pages and try it by hand.
 
 ## Build and use the board
 

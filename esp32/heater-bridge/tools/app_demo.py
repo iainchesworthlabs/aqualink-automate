@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Runs the heater bridge and the real Aqualink Automate app on one simulated link, and compares them.
+
+    python3 app_demo.py --simulate <heater_bridge_simulator> --app <aqualink-automate>
+
+The app only listens, as it does on a link that another heater serves. A recording gives it the equipment of a
+panel. After that, a small panel in this file asks the bridge for heat, and the app hears both sides.
+The three parts of the checks run at the same time, each with its own app and bridge, in less than a minute.
+Everything is simulated and runs on this computer. It proves no times: TCP does not have the timing of RS-485.
+"""
+
+import argparse
+import json
+import queue
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+from bench import COMMAND, Bench, SimulatedBoard, make_handler
+from board_check import Board, check, count_failed
+
+ROOT = Path(__file__).resolve().parents[3]
+RECORDING = ROOT / "test" / "fixtures" / "onetouch_equipment_toggle.cap"
+PARTS = ("heating", "faults", "link")
+POLL_PERIOD_S = 0.25
+JXI = 0x68
+
+
+def frame(destination, content):
+    body = bytes([destination, *content])
+    body += bytes([(0x10 + 0x02 + sum(body)) & 0xFF])
+    return b"\x10\x02" + body.replace(b"\x10", b"\x10\x00") + b"\x10\x03"
+
+
+def frames_of(recording):
+    """The messages that the app received in a recording. Messages to a JXi are left out: this file sends them."""
+    data = bytearray()
+    for line in recording.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("#") and "] W" not in line:
+            data += bytes(int(value, 16) for value in re.findall(r"0x([0-9a-fA-F]{2})\b", line))
+    for part in re.findall(rb"\x10\x02.*?\x10\x03", bytes(data), re.DOTALL):
+        if part[2] & 0xFC != JXI:
+            yield part
+
+
+class Link:
+    """One pair of wires: each byte of the panel and of the bridge goes to the app too."""
+
+    def __init__(self, app_socket):
+        self.app = app_socket
+        self.from_panel = queue.Queue()
+        self.lock = threading.Lock()
+        self.damage_replies = False
+        self.replies = 0
+
+    def to_app(self, data):
+        with self.lock:
+            self.app.sendall(data)
+
+    # The functions that bench.py uses of a serial port.
+    in_waiting = 0
+
+    def read(self, _size):
+        return self.from_panel.get()
+
+    def write(self, data):
+        self.replies += 1
+        if self.damage_replies:
+            data = data[:4] + bytes([data[4] ^ 0xFF]) + data[5:]
+        self.to_app(data)
+
+
+class Panel:
+    """Asks the bridge for heat four times a second. The steps below change what it asks."""
+
+    def __init__(self, link):
+        self.link = link
+        self.spa = False
+        self.heat = False
+        self.fahrenheit = False
+        self.water = 20
+        self.spa_set_point = 39
+        self.pool_set_point = 28
+
+    def request(self):
+        def wire(celsius):
+            return round(celsius * 9 / 5 + 32) if self.fahrenheit else celsius
+
+        flags = (0x02 if self.spa else 0x01) | (0 if self.fahrenheit else 0x04) | (0x08 if self.heat else 0) | 0x10
+        return [0x0C, flags, wire(self.pool_set_point), wire(self.spa_set_point), wire(self.water)]
+
+    def send(self, content):
+        data = frame(JXI, content)
+        self.link.to_app(data)
+        self.link.from_panel.put(data)
+
+    def run(self):
+        self.send([0x00])
+        time.sleep(1)
+        while True:
+            self.send(self.request())
+            time.sleep(POLL_PERIOD_S)
+
+
+def run_all_parts():
+    command = [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], "--part"]
+    parts = [subprocess.Popen([*command, part], stdout=subprocess.PIPE, text=True) for part in PARTS]
+    for part in parts:
+        print(part.communicate()[0], flush=True)
+    return 1 if any(part.returncode for part in parts) else 0
+
+
+def free_port():
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        return server.getsockname()[1]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--simulate", metavar="PROGRAM", required=True, help="heater_bridge_simulator")
+    parser.add_argument("--app", metavar="PROGRAM", required=True, help="aqualink-automate")
+    parser.add_argument("--recording", type=Path, default=RECORDING)
+    parser.add_argument("--part", choices=[*PARTS, "pages"], help="only this part. pages: no checks, both web pages stay open")
+    options = parser.parse_args()
+    if options.part is None:
+        sys.exit(run_all_parts())
+
+    serial = socket.create_server(("127.0.0.1", 0))
+    serial.settimeout(30)
+    app_port = free_port()
+    app_url = f"http://127.0.0.1:{app_port}"
+    folder = tempfile.TemporaryDirectory()
+    log = Path(folder.name) / "app.log"
+    with log.open("w") as log_file:
+        app = subprocess.Popen(
+            [str(Path(options.app).resolve()), "--remote-serial-port", f"127.0.0.1:{serial.getsockname()[1]}", "--rawtcp",
+             "--jandy-disable-emulation", "--disable-https", "--address", "127.0.0.1", "--http-port", str(app_port),
+             "--settings-file", f"{folder.name}/settings.conf", "--schedules-file", f"{folder.name}/schedules.json"],
+            cwd=folder.name, stdout=log_file, stderr=subprocess.STDOUT)
+    try:
+        run(options, serial, app_url)
+        print(f"{options.part}: {count_failed()} failed", flush=True)
+    finally:
+        app.terminate()
+        app.wait(15)
+        folder.cleanup()
+    sys.exit(1 if count_failed() else 0)
+
+
+def run(options, serial, app_url):
+    link = Link(serial.accept()[0])
+
+    def heaters():
+        with urllib.request.urlopen(f"{app_url}/api/equipment", timeout=5) as answer:
+            found = json.load(answer)["devices"].get("heaters", [])
+        return {heater["label"]: heater for heater in found}
+
+    def wait(test, limit_s):
+        """Waits until the app and the bridge agree, and gives the time, or None."""
+        start = time.monotonic()
+        while time.monotonic() - start < limit_s:
+            try:
+                if test():
+                    return time.monotonic() - start
+            except (KeyError, urllib.error.URLError):
+                pass
+            time.sleep(0.1)
+        return None
+
+    def reports(spa, pool, faults=()):
+        shown = heaters()
+        return all(
+            shown[label].get("heater_running") is running and sorted(shown[label].get("heater_faults") or []) == sorted(faults)
+            for label, running in (("Spa Heat", spa), ("Pool Heat", pool)))
+
+    def has_no_report():
+        return all(heater.get("heater_running") is None for heater in heaters().values())
+
+    def expect(name, test, limit_s=15):
+        took = wait(test, limit_s)
+        detail = f"after {took:.1f} s" if took is not None else f"app: {heaters()}  bridge: {state()['report']}"
+        check(name, took is not None, detail)
+        return took
+
+    for part in frames_of(options.recording):
+        link.to_app(part)
+        time.sleep(0.002)
+    expect("The app knows the heaters of the panel", lambda: {"Pool Heat", "Spa Heat"} <= set(heaters()), 20)
+    check("It shows no heater report before the bridge answers", has_no_report())
+
+    bridge = Bench(SimulatedBoard(options.simulate), link, None)
+    threading.Thread(target=bridge.read_board, daemon=True).start()
+    threading.Thread(target=bridge.read_panel, daemon=True).start()
+    bridge.ask(COMMAND, b"source usb", COMMAND)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(bridge))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    board = Board(f"http://127.0.0.1:{server.server_port}")
+    print(f"Bridge page: {board.url}   App: {app_url}", flush=True)
+    time.sleep(1)
+
+    def state():
+        return board.state()["app"]
+
+    def both_off():
+        return not state()["heat_pump"]["contact"] and not state()["gas"]["cut_off_closed"]
+
+    # 120 times faster, so the wait of 5 minutes between two starts takes 2.5 s.
+    board.send("speed 120")
+    board.send("answer 1")
+    panel = Panel(link)
+    threading.Thread(target=panel.run, daemon=True).start()
+
+    def start_spa_heat():
+        panel.spa = panel.heat = True
+        expect("Spa heat: the app shows it for the spa only", lambda: reports(spa=True, pool=False))
+
+    print(f"--- {options.part}", flush=True)
+    if options.part == "heating":
+        expect("Idle: the app shows that the heater does not operate", lambda: reports(spa=False, pool=False))
+        start_spa_heat()
+        expect("Spa heat: both heaters run", lambda: state()["heat_pump"]["running"] and state()["gas"]["state"] == "firing")
+        panel.spa = False
+        expect("Pool heat: the app shows it for the pool only, without gas",
+               lambda: state()["panel"]["pool"] and not state()["gas"]["wanted"] and reports(spa=False, pool=True))
+        panel.spa = panel.fahrenheit = True
+        expect("A panel in Fahrenheit gives the same result",
+               lambda: 38 < state()["panel"]["spa_set_point"] < 39.5 and reports(spa=True, pool=False))
+        panel.heat = False
+        expect("Heat off: the app shows no heat", lambda: reports(spa=False, pool=False))
+
+    elif options.part == "faults":
+        start_spa_heat()
+        board.send("heat_pump_fault refrigerant")
+        expect("Heat pump fault: gas heats, and the app shows heat with a fault",
+               lambda: reports(spa=True, pool=False, faults=["FieldInterlock"]) and state()["alerts"]["takeover"])
+        board.send("gas_fault high_limit")
+        expect("Both fail: the app shows no heat and both faults",
+               lambda: reports(spa=False, pool=False, faults=["FieldInterlock", "HighLimit"]) and state()["alerts"]["no_heat"])
+        for command in ("heat_pump_fault none", "gas_fault none", "reset_gas"):
+            board.send(command)
+        expect("Repaired: the app clears the faults", lambda: reports(spa=True, pool=False), 30)
+
+        for name, fault in (("does not start", "no_start"), ("sends no data", "no_data")):
+            for command in ("spa_heater heat_pump", "takeover 0", f"heat_pump_fault {fault}"):
+                board.send(command)
+            expect(f"The heat pump {name}: the bridge page shows that nothing heats", lambda: state()["alerts"]["no_heat"], 30)
+            expect(f"The heat pump {name}: the app shows a fault too", lambda: heaters()["Spa Heat"]["heater_faults"], 5)
+            for command in ("heat_pump_fault none", "spa_heater automatic", "takeover 1"):
+                board.send(command)
+            expect("Repaired: the app shows heat again", lambda: reports(spa=True, pool=False), 30)
+
+    elif options.part == "link":
+        start_spa_heat()
+        link.damage_replies = True
+        panel.heat = False
+        time.sleep(3)
+        check("Damaged replies: the app keeps the last good report", reports(spa=True, pool=False))
+        link.damage_replies = False
+        expect("Good replies again: the app is up to date", lambda: reports(spa=False, pool=False))
+        panel.heat = True
+        expect("Heat again", lambda: reports(spa=True, pool=False))
+
+        board.send("speed 1")
+        board.send("answer 0")
+        expect("The bridge goes silent: both contacts open", both_off)
+        stale = expect("The app removes the old report", has_no_report, 45)
+        check("Not before its 30 s are almost over", stale is not None and stale > 20)
+        board.send("speed 120")
+        board.send("answer 1")
+        expect("The bridge is back: the app shows heat", lambda: reports(spa=True, pool=False), 30)
+
+    else:
+        start_spa_heat()
+        threading.Event().wait()
+
+    health = state()["link"]
+    check("No damaged or lost messages at the bridge", 0 == health["damaged"] and 0 == health["dropped"],
+          f"{health['polls']} requests, {health['sent']} replies")
+
+
+if __name__ == "__main__":
+    main()
