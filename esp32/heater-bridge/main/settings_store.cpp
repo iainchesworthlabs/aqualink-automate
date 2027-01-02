@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string_view>
 
+#include "bootloader_random.h"
 #include "esp_check.h"
 #include "esp_random.h"
 #include "nvs.h"
@@ -42,10 +43,13 @@ namespace HeaterBridge::SettingsStore
 			std::array<char, SIZE> secret{};
 			if (!Read(key, secret))
 			{
+				// The chip has no good random numbers before its radio runs, except with this extra source.
+				bootloader_random_enable();
 				for (std::size_t i = 0; i < (SIZE - 1); ++i)
 				{
 					secret[i] = letters[esp_random() % letters.size()];
 				}
+				bootloader_random_disable();
 				Write(key, secret);
 			}
 			return secret;
@@ -61,6 +65,10 @@ namespace HeaterBridge::SettingsStore
 			ESP_ERROR_CHECK(nvs_flash_init());
 		}
 		ESP_ERROR_CHECK(nvs_open(SPACE, NVS_READWRITE, &storage));
+
+		// Make the secrets now, before the radio needs the source of random numbers.
+		SetupPassword();
+		Pin();
 	}
 
 	StoredSettings Load()

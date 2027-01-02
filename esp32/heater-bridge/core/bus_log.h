@@ -22,8 +22,8 @@ namespace HeaterBridge
 		void Add(const JandyFrame& frame, bool is_sent, uint64_t now_ms);
 
 		// Writes the messages after the given number as JSON, the oldest first, as many as fit:
-		// {"next":5,"frames":[[4,1200,0,"68 0c 1a 4e 64 50",0]]}, with number, time in ms, sent, bytes, cut.
-		std::size_t Write(uint32_t after, std::span<char> buffer) const;
+		// {"now":1300,"next":5,"frames":[[4,1200,0,"68 0c 1a 4e 64 50",0]]}, with number, time in ms, sent, bytes, cut.
+		std::size_t Write(uint32_t after, uint64_t now_ms, std::span<char> buffer) const;
 
 	private:
 		struct Entry

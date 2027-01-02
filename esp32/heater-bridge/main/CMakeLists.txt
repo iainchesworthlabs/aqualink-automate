@@ -26,6 +26,7 @@ idf_component_register(
         ${CORE_SOURCES}
     INCLUDE_DIRS . ${BOARD_FOLDER} ../core
     EMBED_TXTFILES ../web/index.html
+    EMBED_FILES ../../../assets/web/vendor/fonts/hanken-3.woff2
     PRIV_REQUIRES
         app_update bootloader_support esp_app_format esp_driver_gpio esp_driver_spi esp_driver_uart
         esp_driver_usb_serial_jtag esp_eth esp_http_server esp_psram esp_netif esp_timer esp_wifi hal nvs_flash

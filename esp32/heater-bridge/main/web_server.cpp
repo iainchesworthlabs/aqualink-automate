@@ -20,6 +20,8 @@
 
 extern const char PAGE_START[] asm("_binary_index_html_start");
 extern const char PAGE_END[] asm("_binary_index_html_end");
+extern const char FONT_START[] asm("_binary_hanken_3_woff2_start");
+extern const char FONT_END[] asm("_binary_hanken_3_woff2_end");
 
 namespace HeaterBridge
 {
@@ -53,6 +55,13 @@ namespace HeaterBridge
 			return httpd_resp_send(request, PAGE_START, PAGE_END - PAGE_START - 1);
 		}
 
+		esp_err_t GetFont(httpd_req_t* request)
+		{
+			httpd_resp_set_type(request, "font/woff2");
+			httpd_resp_set_hdr(request, "Cache-Control", "max-age=604800");
+			return httpd_resp_send(request, FONT_START, FONT_END - FONT_START);
+		}
+
 		esp_err_t GetState(httpd_req_t* request)
 		{
 			Trace::ScopedZone zone(Trace::Zone::WebRequest, Trace::Track::Web);
@@ -74,7 +83,7 @@ namespace HeaterBridge
 			{
 				httpd_query_key_value(query.data(), "after", after.data(), after.size());
 			}
-			return SendJson(request, SharedState::Instance().Messages.Write(static_cast<uint32_t>(std::strtoul(after.data(), nullptr, 10)), buffer));
+			return SendJson(request, SharedState::Instance().Messages.Write(static_cast<uint32_t>(std::strtoul(after.data(), nullptr, 10)), NowMs(), buffer));
 		}
 
 		esp_err_t GetSettings(httpd_req_t* request)
@@ -133,16 +142,6 @@ namespace HeaterBridge
 			return nullptr;
 		}
 
-		esp_err_t Refuse(httpd_req_t* request, const char* status, const char* reason)
-		{
-			// The rest of a large file is not read, so the connection must end here.
-			httpd_resp_set_type(request, "text/plain");
-			httpd_resp_set_status(request, status);
-			httpd_resp_set_hdr(request, "Connection", "close");
-			httpd_resp_sendstr(request, reason);
-			return ESP_FAIL;
-		}
-
 		// A wait of the network is no error, but a connection that stays silent is.
 		int Receive(httpd_req_t* request, std::span<char> target)
 		{
@@ -153,6 +152,17 @@ namespace HeaterBridge
 				count = httpd_req_recv(request, target.data(), target.size());
 			}
 			return count;
+		}
+
+		esp_err_t Refuse(httpd_req_t* request, const char* status, const char* reason)
+		{
+			// A browser shows the reason only if the board reads the whole file first.
+			while (0 < Receive(request, buffer))
+			{
+			}
+			httpd_resp_set_type(request, "text/plain");
+			httpd_resp_set_status(request, status);
+			return httpd_resp_sendstr(request, reason);
 		}
 
 		const char* ReceiveFirmware(httpd_req_t* request, esp_ota_handle_t update)
@@ -281,11 +291,13 @@ namespace HeaterBridge
 		config.task_priority = WEB_PRIORITY;
 		config.stack_size = 6'144;
 		config.core_id = OTHER_CORE;
+		config.max_uri_handlers = 12;
 		config.lru_purge_enable = true;
 
 		httpd_handle_t server = nullptr;
 		ESP_ERROR_CHECK(httpd_start(&server, &config));
 		Add(server, "/", HTTP_GET, GetPage);
+		Add(server, "/font.woff2", HTTP_GET, GetFont);
 		Add(server, "/api/state", HTTP_GET, GetState);
 		Add(server, "/api/history", HTTP_GET, GetHistory);
 		Add(server, "/api/trace", HTTP_GET, GetTrace);

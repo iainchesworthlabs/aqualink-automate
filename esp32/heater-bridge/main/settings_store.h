@@ -14,6 +14,7 @@ namespace HeaterBridge::SettingsStore
 		std::array<char, 65> password{};
 	};
 
+	// Call it before the network starts.
 	void Start();
 
 	StoredSettings Load();

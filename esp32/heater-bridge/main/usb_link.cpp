@@ -1,10 +1,12 @@
 #include "usb_link.h"
 
 #include <array>
+#include <cstdio>
 #include <cstring>
 
 #include "driver/usb_serial_jtag.h"
 #include "esp_check.h"
+#include "esp_mac.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -13,6 +15,7 @@
 #include "cores.h"
 #include "link_mux.h"
 #include "management.h"
+#include "settings_store.h"
 #include "shared_state.h"
 #include "trace.h"
 
@@ -60,6 +63,16 @@ namespace HeaterBridge
 				Send(Channel::Trace, AsBytes(std::span(text_buffer).first(size)));
 			}
 			Send(Channel::Trace, {});
+		}
+
+		// The text for the label. Only the USB cable gives it: who holds the board may know its secrets.
+		const char* Label()
+		{
+			static std::array<char, 96> label{};
+			std::array<uint8_t, 6> mac{};
+			esp_read_mac(mac.data(), ESP_MAC_WIFI_SOFTAP);
+			std::snprintf(label.data(), label.size(), "network Heater-Bridge-%02X%02X, password %s, PIN %s", mac[4], mac[5], SettingsStore::SetupPassword().data(), SettingsStore::Pin().data());
+			return label.data();
 		}
 
 		void RunUsbLink(void*)
@@ -131,7 +144,8 @@ namespace HeaterBridge
 					case Channel::Command:
 					{
 						const auto payload = reader.Payload();
-						const char* const result = RunCommand({ reinterpret_cast<const char*>(payload.data()), payload.size() });
+						const std::string_view command{ reinterpret_cast<const char*>(payload.data()), payload.size() };
+						const char* const result = ("label" == command) ? Label() : RunCommand(command);
 						Send(Channel::Command, AsBytes({ result, std::strlen(result) }));
 						break;
 					}

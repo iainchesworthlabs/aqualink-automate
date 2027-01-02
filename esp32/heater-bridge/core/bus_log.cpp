@@ -25,7 +25,7 @@ namespace HeaterBridge
 		m_Last.store(number, std::memory_order_release);
 	}
 
-	std::size_t BusLog::Write(uint32_t after, std::span<char> buffer) const
+	std::size_t BusLog::Write(uint32_t after, uint64_t now_ms, std::span<char> buffer) const
 	{
 		constexpr std::size_t LONGEST_ENTRY{ 40 + 3 * MAX_BYTES };
 		const auto last = m_Last.load(std::memory_order_acquire);
@@ -40,7 +40,7 @@ namespace HeaterBridge
 		}
 
 		// The number of the last message comes at the end, when it is known how many fitted.
-		std::size_t size = static_cast<std::size_t>(std::snprintf(buffer.data(), buffer.size(), "{\"frames\":["));
+		std::size_t size = static_cast<std::size_t>(std::snprintf(buffer.data(), buffer.size(), "{\"now\":%lu,\"frames\":[", static_cast<unsigned long>(now_ms)));
 		const char* separator = "";
 		while ((number < last) && ((buffer.size() - size) >= (2 * LONGEST_ENTRY)))
 		{

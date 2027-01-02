@@ -7,6 +7,8 @@ namespace HeaterBridge
 
 	namespace
 	{
+		const uint64_t start_us{ static_cast<uint64_t>(esp_timer_get_time()) };
+
 		constexpr uint32_t REPORT_HEATING{ 0x100 };
 		constexpr uint32_t REPORT_OFF_LINE{ 0x200 };
 		constexpr uint32_t REPORT_MAY_ANSWER{ 0x400 };
@@ -20,7 +22,12 @@ namespace HeaterBridge
 
 	uint64_t NowMs()
 	{
-		return NowUs() / 1'000;
+		return ToMs(NowUs());
+	}
+
+	uint64_t ToMs(uint64_t time_us)
+	{
+		return (time_us - start_us) / 1'000;
 	}
 
 	SharedState& SharedState::Instance()

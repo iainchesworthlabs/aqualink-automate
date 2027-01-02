@@ -7,324 +7,234 @@
 <title>Heater bridge</title>
 <link rel="icon" href="data:,">
 <style>
+/* The look of the setup page of the wall panel (panel/system/panel.html), at the size of a phone or PC. */
+@font-face { font-family: 'Hanken Grotesk'; font-weight: 400 700; font-display: swap; src: url(font.woff2) format('woff2'); }
+* { box-sizing: border-box; }
 :root {
-  --page: #f1f5f9; --card: #ffffff; --raised: #f8fafc; --line: #dbe3ec; --grid: #e8edf3;
-  --ink: #14202f; --ink-2: #4b5c70; --bar: #0f172a; --bar-ink: #e2e8f0;
-  --pump: #0284c7; --gas: #ea580c; --accent: #0369a1; --accent-ink: #ffffff; --focus: #0284c7;
-  --good: #047857; --warn: #92400e; --warn-bg: #fef6e0; --warn-line: #f0c060;
-  --bad: #b91c1c; --bad-bg: #fdecec; --bad-line: #f0a5a5;
+  --page: #f3f7fa; --card: #fff; --text: #1d252d; --dim: #51596a; --button: #dfe7ec; --pressed: #b9c9d2;
+  --main: #007e8c; --good: #007a52; --bad: #a34a00; --pump: #1668a8; --gas: #c2410c;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #0f172a; --card: #1e293b; --raised: #26344a; --line: #3a4a61; --grid: #2c3a50;
-    --ink: #eef3f9; --ink-2: #a9b8ca; --bar: #0a101f;
-    --accent: #38bdf8; --accent-ink: #06263a; --focus: #7dd3fc;
-    --good: #34d399; --warn: #fcd27a; --warn-bg: #3a2e14; --warn-line: #7c5f1f;
-    --bad: #fca5a5; --bad-bg: #411d22; --bad-line: #8a3a42;
+    --page: #0f1a20; --card: #1a2930; --text: #e8f0f2; --dim: #b7c7cc; --button: #2c3f48; --pressed: #4a6975;
+    --main: #0b7f8c; --good: #67cfa0; --bad: #f2b56b; --pump: #4ba3e3; --gas: #f0743a;
   }
 }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
-h1, h2, h3, p { margin: 0; }
-h2 { font-size: 1.05rem; font-weight: 650; }
-h3 { font-size: 1rem; font-weight: 600; }
-small, .quiet { color: var(--ink-2); font-size: .9rem; }
-button, input, select { font: inherit; color: inherit; }
-:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 [hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text); font: 17px/1.4 'Hanken Grotesk', system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+.demo-note { background: var(--button); text-align: center; font-size: 14px; font-weight: 600; padding: 4px 12px; }
+main { max-width: 1060px; margin: 0 auto; padding: 18px 20px 48px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 28px; line-height: 1.2; } h3 { font-size: 17px; font-weight: 600; }
+p, small { color: var(--dim); } small { display: block; font-size: 15px; line-height: 1.35; }
+button, .button { font: inherit; color: inherit; background: var(--button); border: 0; border-radius: 12px; min-height: 48px; padding: 0 20px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+button:active, .button:active { background: var(--pressed); }
+button:disabled { opacity: .45; cursor: default; }
+button.main { background: var(--main); color: #fff; }
+:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+svg.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
-header { background: var(--bar); color: var(--bar-ink); position: sticky; top: 0; z-index: 5; padding-top: env(safe-area-inset-top); }
-.bar { max-width: 1060px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
-.bar h1 { font-size: 1.05rem; font-weight: 650; margin-right: auto; }
-.chip { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #3a4a61; border-radius: 99px; padding: 3px 11px; font-size: .85rem; white-space: nowrap; }
-.dot { width: 9px; height: 9px; border-radius: 50%; background: #64748b; }
-.dot.on { background: #34d399; }
-.dot.off { background: #f87171; }
-.mock { background: #fcd27a; color: #3a2a05; text-align: center; font-size: .87rem; font-weight: 600; padding: 4px 12px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
+header p { font-size: 15px; } header .title { min-width: 0; }
+header button { flex: none; } #back { padding: 0 18px 0 12px; gap: 6px; }
 
-nav { max-width: 1060px; margin: 0 auto; display: flex; padding: 0 8px; }
-nav button { background: none; border: 0; color: #b6c4d6; padding: 11px 14px; min-height: 46px; cursor: pointer; border-bottom: 3px solid transparent; }
-nav button[aria-selected=true] { color: #fff; font-weight: 600; border-color: #38bdf8; }
-main { max-width: 1060px; margin: 0 auto; padding: 16px 16px 40px; }
-@media (max-width: 640px) {
-  nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bar); padding: 0 0 env(safe-area-inset-bottom); z-index: 5; }
-  nav button { flex: 1; padding: 11px 2px; font-size: .85rem; min-height: 54px; border-bottom: 0; border-top: 3px solid transparent; }
-  main { padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); }
-}
+.status { display: flex; align-items: center; gap: 16px; margin-top: 14px; padding: 14px 20px; background: var(--card); border-radius: 16px; border-inline-start: 8px solid var(--state); --state: var(--dim); }
+.status.ok { --state: var(--good); } .status.fault { --state: var(--bad); } .status.gas { --state: var(--gas); } .status.pump { --state: var(--pump); }
+.status > svg { width: 34px; height: 34px; color: var(--state); }
+.status > div { flex: 1; min-width: 0; } .status h2 { font-size: 20px; line-height: 1.25; }
+.status > button { flex: none; }
+.status .temperature { flex: none; text-align: end; font-size: 46px; line-height: 1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.temperature small { font-size: 15px; letter-spacing: 0; font-weight: 400; margin-top: 4px; }
 
-section { display: grid; gap: 14px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; min-width: 0; }
-.stack { display: grid; gap: 12px; }
-.two { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); align-items: start; }
-.row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.row > .grow { flex: 1 1 200px; min-width: 0; }
+.groups { columns: 2; column-gap: 14px; margin-top: 14px; }
+.group { background: var(--card); border-radius: 16px; padding: 12px 8px 6px; min-width: 0; margin-top: 14px; }
+.groups .group { margin: 0 0 14px; break-inside: avoid; }
+.group > h2 { margin: 0 12px 2px; font-size: 15px; font-weight: 600; color: var(--dim); }
+.group > p { margin: 2px 12px 10px; font-size: 15px; }
+@media (max-width: 760px) { .groups { columns: 1; } main { padding: 12px 12px 40px; } }
+@media (max-width: 520px) { #now { flex-wrap: wrap; gap: 8px 16px; } #now > div:not(.temperature) { order: 1; flex-basis: 100%; } #now .temperature { margin-inline-start: auto; } .status > button { align-self: flex-end; } }
 
-.alert { border-radius: 18px; padding: 16px 18px; display: grid; gap: 6px; border: 1px solid var(--warn-line); background: var(--warn-bg); }
-.alert.bad { border-color: var(--bad-line); background: var(--bad-bg); }
-.alert h2 { display: flex; gap: 9px; align-items: center; color: var(--warn); }
-.alert.bad h2 { color: var(--bad); }
-.alert button { justify-self: start; margin-top: 4px; }
+.item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 6px 12px; background: none; border-radius: 10px; text-align: start; justify-content: flex-start; }
+.item + .item { border-top: 1px solid var(--button); border-start-start-radius: 0; border-start-end-radius: 0; }
+.item > .label { flex: 1 1 auto; min-width: 0; }
+.value { margin-inline-start: auto; text-align: end; color: var(--dim); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.value.good { color: var(--good); } .value.bad { color: var(--bad); font-weight: 600; } .value.pump { color: var(--pump); font-weight: 600; } .value.gas { color: var(--gas); font-weight: 600; }
+button.item::after { content: ""; flex: none; width: 9px; height: 9px; border: solid var(--dim); border-width: 2px 2px 0 0; transform: rotate(45deg); margin: 0 4px 0 2px; }
+.step { display: flex; align-items: center; flex: none; }
+.step button { width: 52px; min-height: 44px; padding: 0; font-size: 20px; }
+.step output { min-width: 78px; text-align: center; font-variant-numeric: tabular-nums; }
+.switch { flex: none; width: 58px; min-height: 34px; height: 34px; padding: 0; border-radius: 99px; position: relative; display: block; }
+.switch::after { content: ""; position: absolute; top: 4px; inset-inline-start: 4px; width: 26px; height: 26px; border-radius: 50%; background: var(--card); box-shadow: 0 0 0 1px var(--dim); transition: inset-inline-start .15s; }
+.switch[aria-checked=true] { background: var(--good); } .switch[aria-checked=true]::after { inset-inline-start: 28px; box-shadow: none; }
 
-.now { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.temp { font-size: clamp(4rem, 17vw, 6rem); line-height: .95; font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.target { padding-bottom: 10px; }
-.target b { font-size: 1.25rem; }
-.say { font-size: 1.2rem; font-weight: 600; margin-top: 14px; }
-.track { height: 12px; border-radius: 9px; background: var(--grid); overflow: hidden; margin: 14px 0 8px; }
-.track i { display: block; height: 100%; width: 0; background: var(--pump); border-radius: 9px; transition: width .6s; }
-@media (prefers-reduced-motion: reduce) { .track i { transition: none; } }
+.choice { display: block; width: calc(100% - 24px); margin: 10px 12px; text-align: start; padding: 12px 18px; border: 3px solid transparent; }
+.choice[aria-pressed=true] { border-color: var(--good); } .choice b { font-weight: 600; }
+.choices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 6px 12px 10px; }
+.choices button { padding: 0 8px; border: 3px solid transparent; } .choices button[aria-pressed=true] { border-color: var(--good); font-weight: 600; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 12px 12px; }
 
-.choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: var(--raised); }
-.choice button { border: 0; background: none; padding: 12px 8px; min-height: 50px; cursor: pointer; border-left: 1px solid var(--line); }
-.choice button:first-child { border-left: 0; }
-.choice button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
-.choice button:disabled { opacity: .5; cursor: not-allowed; }
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps li { display: grid; grid-template-columns: 36px 1fr; gap: 14px; padding: 14px 12px; } .steps li + li { border-top: 1px solid var(--button); }
+.mark { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--button); font-weight: 600; }
+.done .mark { background: var(--good); color: var(--card); } .next .mark { background: var(--main); color: #fff; } .problem .mark { background: var(--bad); color: var(--card); }
+.finding { font-weight: 600; margin-top: 4px; color: var(--text); } .done .finding { color: var(--good); } .problem .finding { color: var(--bad); }
 
-.button { border: 1px solid var(--line); background: var(--raised); border-radius: 12px; padding: 10px 16px; min-height: 46px; cursor: pointer; font-weight: 600; text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; }
-.button.main { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.button:hover { filter: brightness(.97); }
+table { width: calc(100% - 24px); margin: 0 12px 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 8px 4px; border-top: 1px solid var(--button); font-weight: 400; } th:first-child, td:first-child { text-align: left; }
+thead th { color: var(--dim); font-size: 15px; border-top: 0; }
 
-.heater { display: grid; grid-template-columns: 46px 1fr; gap: 12px; align-items: center; }
-.icon { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; background: var(--raised); border: 1px solid var(--line); color: var(--ink-2); }
-.icon svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.icon.pump-on { background: var(--pump); border-color: var(--pump); color: #fff; }
-.icon.gas-on { background: var(--gas); border-color: var(--gas); color: #fff; }
-.icon.fault { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad); }
+.chart { position: relative; margin: 8px 12px; } .chart svg { display: block; width: 100%; height: auto; overflow: visible; } .chart text { fill: var(--dim); font-size: 13px; }
+.tip { position: absolute; pointer-events: none; background: var(--text); color: var(--page); border-radius: 9px; padding: 5px 10px; font-size: 14px; white-space: nowrap; transform: translate(-50%, -110%); }
+.key { display: flex; gap: 16px; flex-wrap: wrap; font-size: 15px; color: var(--dim); margin: 0 12px 10px; } .key i { display: inline-block; width: 15px; height: 9px; border-radius: 3px; margin-inline-end: 6px; }
 
-dl { display: grid; grid-template-columns: 1fr auto; gap: 9px 16px; margin: 14px 0 0; }
-dt { color: var(--ink-2); }
-dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+input, select { width: 100%; font: inherit; color: inherit; min-height: 48px; padding: 8px 14px; border: 2px solid var(--button); border-radius: 12px; background: var(--page); }
+input:focus, select:focus { border-color: var(--main); outline: none; }
+form { display: grid; gap: 12px; margin: 8px 12px 12px; } label { display: grid; gap: 4px; font-size: 15px; color: var(--dim); } label input, label select { font-size: 17px; color: var(--text); }
+progress { width: 100%; height: 12px; accent-color: var(--good); }
 
-.setting { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 0; border-top: 1px solid var(--grid); }
-.setting:first-of-type { border-top: 0; }
-.setting > div:first-child { flex: 1 1 230px; }
-.step { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
-.step button { width: 48px; height: 48px; border: 0; background: none; font-size: 1.4rem; cursor: pointer; }
-.step button:disabled { opacity: .35; }
-.step output { min-width: 84px; text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
-.switch { width: 58px; height: 34px; border-radius: 99px; border: 1px solid var(--ink-2); background: var(--raised); position: relative; cursor: pointer; padding: 0; flex: none; }
-.switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-2); transition: left .15s; }
-.switch[aria-checked=true] { background: var(--accent); border-color: var(--accent); }
-.switch[aria-checked=true]::after { left: 28px; background: var(--accent-ink); }
+#log { height: min(56vh, 520px); overflow: auto; margin: 8px 12px; padding: 10px 12px; background: var(--page); border-radius: 12px; font: 14px/1.55 ui-monospace, Consolas, Menlo, monospace; overscroll-behavior: contain; }
+#log div { display: grid; grid-template-columns: 92px 1fr; gap: 10px; } #log time { color: var(--dim); } #log span { overflow-wrap: anywhere; }
+#log .event span { color: var(--good); } #log .stop span { color: var(--bad); font-weight: 600; } #log .sent span { color: var(--pump); } #log .typed span { font-weight: 600; } #log em { color: var(--dim); font-style: normal; }
+#command-form { grid-template-columns: 1fr auto; }
 
-.pick { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
-.pick button { text-align: left; border: 2px solid var(--line); background: var(--raised); border-radius: 14px; padding: 13px 15px; cursor: pointer; display: grid; gap: 3px; align-content: start; }
-.pick button[aria-pressed=true] { border-color: var(--accent); }
-.pick b { display: flex; justify-content: space-between; gap: 8px; }
-.pick button[aria-pressed=true] b::after { content: "Selected"; font-size: .8rem; color: var(--accent); }
-
-ol.install { list-style: none; margin: 0; padding: 0; counter-reset: n; }
-ol.install li { display: grid; grid-template-columns: 36px 1fr; gap: 14px; padding: 15px 0; border-top: 1px solid var(--grid); }
-ol.install li:first-child { border-top: 0; }
-.mark { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-weight: 650; }
-.done .mark { background: var(--good); border-color: var(--good); color: var(--card); }
-.next .mark { border-color: var(--accent); color: var(--accent); }
-.problem .mark { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad); }
-.finding { font-weight: 600; margin-top: 6px; }
-.done .finding { color: var(--good); } .problem .finding { color: var(--bad); }
-
-ul.events { list-style: none; margin: 10px 0 0; padding: 0; }
-ul.events li { display: flex; gap: 12px; padding: 7px 0; border-top: 1px solid var(--grid); }
-ul.events time { color: var(--ink-2); min-width: 88px; font-variant-numeric: tabular-nums; }
-
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: right; padding: 7px 8px; border-top: 1px solid var(--grid); font-weight: 400; }
-th:first-child, td:first-child { text-align: left; }
-thead th { color: var(--ink-2); font-size: .88rem; border-top: 0; }
-.figure { font-size: 1.9rem; font-weight: 650; letter-spacing: -.02em; }
-
-.chart { position: relative; margin-top: 10px; }
-.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart text { fill: var(--ink-2); font-size: 12px; }
-.tip { position: absolute; pointer-events: none; background: var(--bar); color: #fff; border-radius: 9px; padding: 6px 10px; font-size: .85rem; white-space: nowrap; transform: translate(-50%, -110%); }
-.key { display: flex; gap: 16px; flex-wrap: wrap; font-size: .88rem; color: var(--ink-2); }
-.key i { display: inline-block; width: 15px; height: 9px; border-radius: 3px; margin-right: 6px; }
-
-input[type=text], input[type=password], select { width: 100%; min-height: 46px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
-label { display: grid; gap: 5px; font-weight: 600; }
-dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--ink); padding: 22px; max-width: min(420px, 92vw); }
-dialog::backdrop { background: rgba(5, 10, 20, .6); }
-dialog form { display: grid; gap: 14px; }
-#toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--bar); color: #fff; border: 1px solid #3a4a61; border-radius: 12px; padding: 11px 18px; z-index: 9; max-width: 92vw; }
+dialog { border: 0; border-radius: 18px; background: var(--card); color: var(--text); padding: 22px; max-width: min(440px, 92vw); } dialog::backdrop { background: rgba(5, 10, 20, .6); }
+dialog form { margin: 0; gap: 14px; } dialog h2 { font-size: 20px; } dialog .buttons { margin: 0; }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--page); border-radius: 12px; padding: 11px 18px; z-index: 9; max-width: 92vw; }
 </style>
 </head>
 <body>
-<div class="mock">Demonstration: both heaters are simulated</div>
-<header>
-  <div class="bar">
-    <h1>Heater bridge</h1>
-    <span class="chip"><span class="dot" id="link-dot"></span><span id="link-text">Connecting</span></span>
-  </div>
-  <nav role="tablist" aria-label="Pages">
-    <button role="tab" data-tab="heat">Heat</button>
-    <button role="tab" data-tab="heaters">Heaters</button>
-    <button role="tab" data-tab="settings">Settings</button>
-    <button role="tab" data-tab="install">Install</button>
-    <button role="tab" data-tab="demo">Demo</button>
-  </nav>
-</header>
-
+<div class="demo-note" id="demo-note">Both heaters are simulated</div>
 <main>
-  <div class="alert bad" id="lost" role="alert" hidden style="margin-bottom:14px">
-    <h2>This page has no contact with the board</h2>
-    <p>The values are old. Heating does not depend on this page and goes on. The panel still controls it.</p>
-  </div>
-  <div id="alerts" class="stack" aria-live="polite" style="margin-bottom:14px" hidden></div>
+  <header>
+    <div class="title" id="home-title"><h1 id="name">Heater bridge</h1><p id="version"></p></div>
+    <div class="title" id="page-title" hidden><h1 id="page-name"></h1></div>
+    <button class="main" id="open-console">Open the console</button>
+    <button id="back" hidden><svg class="line" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button>
+  </header>
+  <div class="status fault" id="lost" role="alert" hidden><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 17h.01"/></svg>
+    <div><h2>This page has no contact with the board</h2><p>The values are old. Heating does not depend on this page, and the panel still controls it.</p></div></div>
+  <div id="alerts" aria-live="polite"></div>
 
-  <section id="heat" role="tabpanel">
-    <div class="two">
-      <div class="card">
-        <h2 id="body-name">Water</h2>
-        <div class="now">
-          <div class="temp" id="water">--</div>
-          <div class="target"><b id="target"></b></div>
-        </div>
-        <p class="say" id="say" aria-live="polite"></p>
-        <div id="progress" hidden>
-          <div class="track"><i id="progress-bar"></i></div>
-          <p class="quiet" id="ready"></p>
-        </div>
-        <p class="quiet" id="why" style="margin-top:8px"></p>
+  <section data-page="home">
+    <div class="status" id="now"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path id="now-icon"/></svg>
+      <div aria-live="polite"><h2 id="say"></h2><p id="why"></p></div><div class="temperature"><span id="water"></span><small id="target"></small></div></div>
+    <div class="groups">
+      <div class="group"><h2>Heaters</h2>
+        <button class="item" data-open="pump"><span class="label">Heat pump</span><span class="value" id="pump-text"></span></button>
+        <button class="item" data-open="gas"><span class="label">Gas heater</span><span class="value" id="gas-text"></span></button>
+        <button class="item" data-open="history"><span class="label">Temperature and events</span><span class="value" id="last-event"></span></button>
       </div>
-      <div class="stack">
-        <div class="card stack">
-          <h2>This spa session</h2>
-          <div class="choice" id="session">
-            <button data-value="none">As set</button>
-            <button data-value="faster">Heat faster</button>
-            <button data-value="no_gas">No gas</button>
-          </div>
-          <p class="quiet" id="session-text"></p>
-        </div>
-        <div class="card stack">
-          <div class="heater"><span class="icon" id="pump-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M12 10c-1-4 1-7 4-7 1 3-1 6-4 7M14 12c4-1 7 1 7 4-3 1-6-1-7-4M12 14c1 4-1 7-4 7-1-3 1-6 4-7M10 12c-4 1-7-1-7-4 3-1 6 1 7 4"/></svg></span>
-            <div><h3>Heat pump</h3><p class="quiet" id="pump-text"></p></div></div>
-          <div class="heater"><span class="icon" id="gas-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-6 2-10z"/></svg></span>
-            <div><h3>Gas heater</h3><p class="quiet" id="gas-text"></p></div></div>
-        </div>
+      <div class="group"><h2>This spa session</h2>
+        <div class="choices" id="session"><button data-value="none">As set</button><button data-value="faster">Heat faster</button><button data-value="no_gas">No gas</button></div>
+        <p id="session-text"></p>
       </div>
-    </div>
-    <div class="card">
-      <h2>Water temperature</h2>
-      <div class="chart" id="chart"></div>
-      <div class="key"><span><i style="background:var(--ink)"></i>Water</span><span><i style="background:var(--pump)"></i>Heat pump runs</span><span><i style="background:var(--gas)"></i>Gas burns</span></div>
-    </div>
-    <div class="card">
-      <h2>What happened</h2>
-      <ul class="events" id="events"></ul>
+      <div class="group"><h2>Heating</h2>
+        <button class="item" data-open="heater"><span class="label">Heater for the spa</span><span class="value" id="heater-text"></span></button>
+        <div class="item"><span class="label">Heat pump heats up to</span><div class="step" data-no-off data-command="heat_pump_limit" data-key="heat_pump_limit" data-min="25" data-max="32" data-unit="°"></div></div>
+        <div class="item"><span class="label">Gas helps from a set point of</span><div class="step" data-command="gas_from" data-key="gas_from" data-min="30" data-max="40" data-unit="°"></div></div>
+        <button class="item" data-open="rules"><span class="label">All heating rules</span></button>
+      </div>
+      <div class="group"><h2>Connection</h2>
+        <button class="item" data-open="install"><span class="label">Pool panel</span><span class="value" id="link-text"></span></button>
+        <button class="item" data-open="network" data-board><span class="label">Network</span><span class="value" id="network-value"></span></button>
+        <button class="item" data-open="timing"><span class="label">Reply time</span><span class="value" id="timing-value"></span></button>
+      </div>
+      <div class="group"><h2>Maintenance</h2>
+        <button class="item" data-open="name-page"><span class="label">Name</span><span class="value" id="name-value"></span></button>
+        <button class="item" data-open="firmware" data-board><span class="label">Firmware</span><span class="value" id="firmware-value"></span></button>
+        <button class="item" data-open="backup"><span class="label">Copy of the settings</span></button>
+        <button class="item" data-open="reset" data-board><span class="label">PIN, restart and reset</span></button>
+      </div>
+      <div class="group"><h2>Demonstration</h2>
+        <button class="item" data-open="demo"><span class="label">Show a situation</span><span class="value" id="demo-value"></span></button>
+      </div>
     </div>
   </section>
 
-  <section id="heaters" role="tabpanel" hidden>
-    <div class="two">
-      <div class="card"><h2>Heat pump</h2><dl id="pump-data"></dl></div>
-      <div class="card"><h2>Gas heater</h2><dl id="gas-data"></dl></div>
-    </div>
-    <div class="card">
-      <h2>What the panel is told</h2>
-      <p class="quiet">The panel sees one Jandy JXi. Its message has room for heating, off line and six faults. Everything else is only on this page.</p>
-      <dl id="report-data"></dl>
-    </div>
-  </section>
+  <section data-page="pump" data-title="Heat pump" hidden><div class="group" id="pump-data"></div></section>
+  <section data-page="gas" data-title="Gas heater" hidden><div class="group" id="gas-data"></div>
+    <div class="group"><h2>What the panel is told</h2><p>The panel sees one Jandy JXi. Its message has room for heating, off line and six faults. Everything else is only here.</p><div id="report-data"></div></div></section>
+  <section data-page="history" data-title="Temperature and events" hidden>
+    <div class="group"><h2>Water temperature</h2><div class="chart" id="chart"></div>
+      <div class="key"><span><i style="background:var(--text)"></i>Water</span><span><i style="background:var(--pump)"></i>Heat pump runs</span><span><i style="background:var(--gas)"></i>Gas burns</span></div></div>
+    <div class="group"><h2>Events</h2><div id="events"></div></div></section>
 
-  <section id="settings" role="tabpanel" hidden>
-    <div class="card stack">
-      <h2>Which heater warms the spa</h2>
-      <div class="pick" id="spa-heater">
-        <button data-value="automatic"><b>Automatic</b><span class="quiet">The heat pump, with gas above its limit or when a rule below asks for it.</span></button>
-        <button data-value="heat_pump"><b>Heat pump only</b><span class="quiet">Lowest cost and slowest. The spa stops at the limit of the heat pump. Gas only helps if it fails.</span></button>
-        <button data-value="gas"><b>Gas only</b><span class="quiet">The heat pump rests, for example during its service.</span></button>
-      </div>
-      <p class="quiet">The pool always uses the heat pump.</p>
-    </div>
-    <div class="card">
-      <h2>When gas joins in</h2>
-      <div class="setting"><div><h3>At a spa set point of</h3><small>Gas always helps at this set point or above.</small></div><div class="step" data-command="gas_from" data-key="gas_from" data-min="30" data-max="40" data-unit="°"></div></div>
-      <div class="setting"><div><h3>When the spa is colder by</h3><small>For a quick start: gas helps until the spa reaches its set point.</small></div><div class="step" data-command="gas_colder" data-key="gas_colder" data-min="2" data-max="15" data-unit="°"></div></div>
-      <div class="setting"><div><h3>When the heat pump would need longer than</h3><small>The board measures how fast the water gets warmer. On a cold evening, gas then helps.</small></div><div class="step" data-command="longest_warm_up" data-key="longest_warm_up" data-min="30" data-max="240" data-by="30" data-unit=" min"></div></div>
-      <div class="setting"><div><h3>Longest boost</h3><small>Gas stops after this time. The heat pump continues if the water is not too warm for it.</small></div><div class="step" data-command="longest_boost" data-key="longest_boost" data-min="30" data-max="240" data-by="30" data-unit=" min"></div></div>
-      <div class="setting"><div><h3>Heat pump heats up to</h3><small>Gas heats alone above it. Keep it a little below the heat pump’s own highest setting (32° on a Zodiac Power First Premium).</small></div><div class="step" data-no-off data-command="heat_pump_limit" data-key="heat_pump_limit" data-min="25" data-max="32" data-unit="°"></div></div>
-      <p class="quiet">Gas never heats above 40°, whatever the set point is.</p>
-    </div>
-    <div class="card">
-      <h2>Other</h2>
-      <div class="setting"><div><h3 id="takeover-name">Use the other heater if one fails</h3><small>For the spa only. You get a message when it happens.</small></div><button class="switch" role="switch" id="takeover" aria-labelledby="takeover-name"></button></div>
-      <div class="setting"><div><h3>Water in the spa</h3><small>For the time estimate. Without it, no time is shown.</small></div><div class="step" data-command="spa_litres" data-key="spa_litres" data-min="200" data-max="5000" data-by="100" data-unit=" L"></div></div>
-    </div>
-  </section>
+  <section data-page="heater" data-title="Heater for the spa" hidden><div class="group" id="spa-heater">
+    <button class="choice" data-value="automatic"><b>Automatic</b><small>The heat pump, with gas above its limit or when a rule asks for it.</small></button>
+    <button class="choice" data-value="heat_pump"><b>Heat pump only</b><small>Lowest cost and slowest. The spa stops at the limit of the heat pump. Gas only helps if it fails.</small></button>
+    <button class="choice" data-value="gas"><b>Gas only</b><small>The heat pump rests, for example during its service.</small></button>
+    <p>The pool always uses the heat pump.</p></div></section>
 
-  <section id="install" role="tabpanel" hidden>
-    <div class="card stack">
-      <h2>Installation check</h2>
-      <p class="quiet">Do the steps in order. The board only listens until step 3, so it cannot disturb the panel. Each step watches the real signals and marks itself.</p>
-      <ol class="install" id="steps"></ol>
-      <div><button class="button" id="install-again">Start the check again</button></div>
+  <section data-page="rules" data-title="Heating rules" hidden>
+    <div class="group"><h2>Gas helps</h2>
+      <div class="item"><span class="label">From a spa set point of<small>Gas always helps at this set point or above.</small></span><div class="step" data-command="gas_from" data-key="gas_from" data-min="30" data-max="40" data-unit="°"></div></div>
+      <div class="item"><span class="label">When the spa is colder by<small>For a quick start, until the spa reaches its set point.</small></span><div class="step" data-command="gas_colder" data-key="gas_colder" data-min="2" data-max="15" data-unit="°"></div></div>
+      <div class="item"><span class="label">When the heat pump needs longer than<small>Measured from how fast the water gets warmer.</small></span><div class="step" data-command="longest_warm_up" data-key="longest_warm_up" data-min="30" data-max="240" data-by="30" data-unit=" min"></div></div>
+      <div class="item"><span class="label">For at most<small>Then the heat pump continues alone, if the water is not too warm for it.</small></span><div class="step" data-no-off data-command="longest_boost" data-key="longest_boost" data-min="30" data-max="240" data-by="30" data-unit=" min"></div></div>
     </div>
-    <div class="card stack" id="wifi-card">
-      <h2>Home network</h2>
-      <p class="quiet" id="network-text"></p>
-      <form class="stack" id="wifi">
-        <label>Network name<input type="text" id="wifi-name" maxlength="32" autocomplete="off" required></label>
-        <label>Password<input type="password" id="wifi-password" maxlength="63" autocomplete="off"></label>
-        <div><button class="button main">Join</button></div>
-      </form>
-    </div>
-    <div class="card stack">
-      <h2>Reply time</h2>
-      <p class="quiet">The panel waits only a short time for an answer. The board answers within 10 ms or not at all.</p>
-      <div class="two">
-        <div><div class="figure" id="longest"></div><small>longest gap that the panel saw</small></div>
-        <div><div class="figure" id="missed"></div><small>answers dropped or missed</small></div>
-      </div>
-      <table><thead><tr><th>Gap</th><th>Seen by the panel</th><th>Measured on the board</th></tr></thead><tbody id="latency"></tbody></table>
-      <div class="setting"><div><h3 id="stress-name">Load test</h3><small id="stress-text">Keeps the processor busy, to show that the answer stays on time.</small></div><button class="switch" role="switch" id="stress" aria-labelledby="stress-name"></button></div>
-      <div class="setting"><div><h3 id="profiling-name">Record timings</h3><small>Keeps the last 1,500 steps of the program, for Tracy.</small></div><button class="switch" role="switch" id="profiling" aria-labelledby="profiling-name"></button></div>
-      <div class="row"><a class="button" href="api/trace" download="heater-bridge-trace.json">Download the recording</a><button class="button" id="reset-link">Clear the counts</button></div>
-    </div>
-  </section>
+    <div class="group"><h2>Limits and faults</h2>
+      <div class="item"><span class="label">Heat pump heats up to<small>Gas heats alone above it. Keep it a little below the heat pump’s own highest setting, 32° on a Zodiac Power First Premium.</small></span><div class="step" data-no-off data-command="heat_pump_limit" data-key="heat_pump_limit" data-min="25" data-max="32" data-unit="°"></div></div>
+      <div class="item"><span class="label" id="takeover-name">Use the other heater if one fails<small>For the spa only. You get a message when it happens.</small></span><button class="switch" role="switch" data-setting="takeover" aria-labelledby="takeover-name"></button></div>
+      <div class="item"><span class="label">Water in the spa<small>For the time estimate.</small></span><div class="step" data-command="spa_litres" data-key="spa_litres" data-min="200" data-max="5000" data-by="100" data-unit=" L"></div></div>
+      <p style="margin-top:10px">Gas never heats above 40°, whatever the set point is.</p></div></section>
 
-  <section id="demo" role="tabpanel" hidden>
-    <div class="card stack">
-      <h2>Show a situation</h2>
-      <p class="quiet">Each one sets up the small panel and the simulated heaters. Time runs faster, so a session takes about a minute.</p>
-      <div class="pick" id="stories"></div>
-    </div>
-    <div class="card">
-      <h2>Small panel on the board</h2>
-      <p class="quiet" id="source-text"></p>
-      <div id="bench-controls">
-        <div class="setting"><div><h3 id="b1">Spa</h3></div><button class="switch" role="switch" data-bench="spa" data-command="bench_spa" aria-labelledby="b1"></button></div>
-        <div class="setting"><div><h3 id="b2">Spa heat</h3></div><button class="switch" role="switch" data-bench="spa_heat" data-command="bench_spa_heat" aria-labelledby="b2"></button></div>
-        <div class="setting"><div><h3 id="b3">Pool heat</h3></div><button class="switch" role="switch" data-bench="pool_heat" data-command="bench_pool_heat" aria-labelledby="b3"></button></div>
-        <div class="setting"><div><h3>Spa set point</h3></div><div class="step" data-command="bench_set_point" data-bench-key="set_point" data-min="15" data-max="41" data-unit="°" data-no-off></div></div>
-        <div class="setting"><div><h3 id="b4">Panel cable connected</h3></div><button class="switch" role="switch" data-bench="cable" data-command="bench_cable" aria-labelledby="b4"></button></div>
-      </div>
-      <dl id="bench-sees"></dl>
-    </div>
-    <div class="card stack">
-      <h2>Faults and speed</h2>
-      <div class="two">
-        <label>Heat pump<select data-command="heat_pump_fault" data-bench="heat_pump_fault">
-          <option value="none">Works</option><option value="refrigerant">Low refrigerant pressure</option><option value="no_start">Does not start</option><option value="sensor">Water sensor open</option><option value="no_data">Sends no data</option></select></label>
-        <label>Gas heater<select data-command="gas_fault" data-bench="gas_fault">
-          <option value="none">Works</option><option value="no_ignition">Does not ignite</option><option value="high_limit">High limit opens</option><option value="no_data">Sends no data</option></select></label>
-        <label>Speed<select data-command="speed" data-bench="speed">
-          <option value="1">Real time</option><option value="10">10 times faster</option><option value="30">30 times faster</option><option value="60">60 times faster</option><option value="120">120 times faster</option></select></label>
-      </div>
-    </div>
-  </section>
+  <section data-page="install" data-title="Pool panel" hidden>
+    <div class="group"><h2>Installation check</h2><p>Do the steps in order. The board only listens until step 3, so it cannot disturb the panel. Each step watches the real signals and marks itself.</p>
+      <div class="buttons" id="install-demo"><button class="main" id="install-link">End the demonstration to start</button></div><ol class="steps" id="steps"></ol><div class="buttons"><button id="install-again">Start the check again</button></div></div></section>
+
+  <section data-page="network" data-title="Network" hidden>
+    <div class="group"><h2>Now</h2><div id="network-data"></div></div>
+    <div class="group"><h2>Wi-Fi</h2><p id="network-text"></p>
+      <form id="wifi"><label>Network name<input id="wifi-name" maxlength="32" autocomplete="off" required></label><label>Password<input type="password" id="wifi-password" maxlength="63" autocomplete="off"></label><div><button class="main">Join</button></div></form></div></section>
+
+  <section data-page="timing" data-title="Reply time" hidden>
+    <div class="group"><h2>Answers to the panel</h2><p>The panel waits only a short time for an answer. The board answers within 10 ms or not at all.</p><div id="timing-data"></div>
+      <table id="latency-table" hidden><thead><tr><th>Time</th><th>Seen by the small panel</th><th>Measured on the board</th></tr></thead><tbody id="latency"></tbody></table>
+      <div class="buttons"><button id="reset-link">Clear the counts</button></div></div>
+    <div class="group"><h2>Processor</h2><div id="processor-data"></div>
+      <div class="item"><span class="label" id="stress-name">Load test<small>Keeps the processor busy, to show that the answer stays on time.</small></span><button class="switch" role="switch" id="stress" aria-labelledby="stress-name"></button></div>
+      <div class="item"><span class="label" id="profiling-name">Record timings<small>Keeps the last 1,500 steps of the program, for Tracy.</small></span><button class="switch" role="switch" data-setting="profiling" aria-labelledby="profiling-name"></button></div>
+      <div class="buttons"><a class="button" href="api/trace" download="heater-bridge-trace.json">Download the recording</a></div></div></section>
+
+  <section data-page="name-page" data-title="Name" hidden><div class="group"><form id="name-form"><label>Name of this board<input id="new-name" maxlength="24" autocomplete="off" required></label><div><button class="main">Save</button></div></form></div></section>
+
+  <section data-page="firmware" data-title="Firmware" hidden><div class="group"><h2>Update</h2><div id="firmware-data"></div>
+    <p>The board keeps the old version. It goes back to it by itself if the new one does not run well for its first minute. Both heaters must be off.</p>
+    <form id="firmware-form"><label>Firmware file (.bin)<input type="file" id="firmware-file" accept=".bin" required></label><progress id="firmware-progress" max="1" value="0" hidden></progress><div><button class="main" id="firmware-send">Install</button></div></form></div></section>
+
+  <section data-page="backup" data-title="Copy of the settings" hidden><div class="group"><p>The copy has the name and the heating rules. It has no password and no PIN.</p>
+    <div class="buttons"><a class="button" href="api/settings" download="heater-bridge-settings.txt">Save a copy</a></div>
+    <form id="restore"><label>Load a copy<input type="file" id="restore-file" accept=".txt" required></label><div><button class="main">Use these settings</button></div></form></div></section>
+
+  <section data-page="reset" data-title="PIN, restart and reset" hidden>
+    <div class="group"><h2>PIN</h2><p>Everybody on your network can look at this page. Only somebody with the PIN can change something.</p><form id="pin-form"><label>New PIN, 6 digits<input id="new-pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label><div><button class="main">Change the PIN</button></div></form></div>
+    <div class="group"><h2>Board</h2><div class="item"><span class="label">Restart<small>Both heaters stop, and wait 5 minutes before they start again.</small></span><button id="restart">Restart</button></div>
+      <div class="item"><span class="label">Factory settings<small>Forgets the settings, the network and your PIN. The PIN on the label is valid again.</small></span><button id="factory">Reset</button></div></div></section>
+
+  <section data-page="console" data-title="Console" hidden><div class="group">
+    <div class="choices" id="log-filter" style="margin-top:0"><button data-value="all">Everything</button><button data-value="events">Events</button><button data-value="panel">Panel messages</button></div>
+    <div id="log" tabindex="0" aria-label="Log"></div>
+    <form id="command-form"><input id="command" aria-label="Command" placeholder="Type a command, or help" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="main">Send</button></form>
+    <div class="buttons" style="margin-top:0"><button id="log-pause">Pause</button><button id="log-clear">Clear</button><button id="log-save">Save as a file</button></div></div></section>
+
+  <section data-page="demo" data-title="Demonstration" hidden>
+    <div class="group"><p id="source-text"></p><div class="buttons"><button id="leave-demo">End the demonstration</button></div></div>
+    <div class="group"><h2>Situations</h2><p>Each one sets up the small panel and the simulated heaters. Time runs faster, so a session takes about a minute. The contacts of the real heaters stay open.</p><div id="stories"></div></div>
+    <div class="group" id="bench-controls"><h2>Small panel</h2>
+      <div class="item"><span class="label" id="b1">Spa</span><button class="switch" role="switch" data-bench="spa" data-command="bench_spa" aria-labelledby="b1"></button></div>
+      <div class="item"><span class="label" id="b2">Spa heat</span><button class="switch" role="switch" data-bench="spa_heat" data-command="bench_spa_heat" aria-labelledby="b2"></button></div>
+      <div class="item"><span class="label" id="b3">Pool heat</span><button class="switch" role="switch" data-bench="pool_heat" data-command="bench_pool_heat" aria-labelledby="b3"></button></div>
+      <div class="item"><span class="label">Spa set point</span><div class="step" data-command="bench_set_point" data-bench-key="set_point" data-min="15" data-max="41" data-unit="°" data-no-off></div></div>
+      <div class="item"><span class="label" id="b4">Panel cable connected</span><button class="switch" role="switch" data-bench="cable" data-command="bench_cable" aria-labelledby="b4"></button></div><div id="bench-sees"></div></div>
+    <div class="group"><h2>Faults and speed</h2><form onsubmit="return false">
+      <label>Heat pump<select data-command="heat_pump_fault" data-bench="heat_pump_fault"><option value="none">Works</option><option value="refrigerant">Low refrigerant pressure</option><option value="no_start">Does not start</option><option value="sensor">Water sensor open</option><option value="no_data">Sends no data</option></select></label>
+      <label>Gas heater<select data-command="gas_fault" data-bench="gas_fault"><option value="none">Works</option><option value="no_ignition">Does not ignite</option><option value="high_limit">High limit opens</option><option value="no_data">Sends no data</option></select></label>
+      <label id="speed-label">Speed<select data-command="speed" data-bench="speed"><option value="1">Real time</option><option value="10">10 times faster</option><option value="30">30 times faster</option><option value="60">60 times faster</option><option value="120">120 times faster</option></select></label></form></div></section>
 </main>
 
-<dialog id="pin-dialog"><form method="dialog">
-  <h2>PIN of the board</h2>
-  <p class="quiet" id="pin-text">It is on the label of the board. This browser keeps it.</p>
-  <label>PIN<input type="text" id="pin" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
-  <div class="row"><button class="button main" value="ok">Continue</button><button class="button" value="cancel" formnovalidate>Cancel</button></div>
-</form></dialog>
-<dialog id="confirm"><form method="dialog">
-  <h2 id="confirm-title"></h2><p id="confirm-text"></p>
-  <div class="row"><button class="button main" value="ok" id="confirm-ok"></button><button class="button" value="cancel">Cancel</button></div>
-</form></dialog>
+<dialog id="pin-dialog"><form method="dialog"><h2>PIN of the board</h2><p id="pin-text"></p><label>PIN<input id="pin" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
+  <div class="buttons"><button class="main" value="ok">Continue</button><button value="cancel" formnovalidate>Cancel</button></div></form></dialog>
+<dialog id="confirm"><form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-text"></p><div class="buttons"><button class="main" value="ok" id="confirm-ok"></button><button value="cancel">Cancel</button></div></form></dialog>
 <div id="toast" role="status" hidden></div>
 
 <script>
@@ -347,21 +257,25 @@ function toast(text) {
 function ask(dialog) {
   return new Promise(done => { dialog.returnValue = ''; dialog.addEventListener('close', () => done(dialog.returnValue === 'ok'), { once: true }); dialog.showModal(); });
 }
-async function send(command) {
+async function send(command, quiet) {
   for (let attempt = 0; attempt < 3; attempt++) {
     let answer;
     try {
       answer = await fetch('api/command', { method: 'POST', headers: { 'X-Pin': localStorage.getItem('pin') || '' }, body: command });
-    } catch { toast('No contact with the board. Nothing changed.'); return false; }
+    } catch { toast('No contact with the board. Nothing changed.'); return quiet ? 'no contact' : false; }
     const text = await answer.text();
-    if (answer.ok) { refresh(); return true; }
-    if (answer.status !== 403 || text.startsWith('too many')) { toast(`Not changed: ${text}.`); return false; }
-    put($('pin-text'), localStorage.getItem('pin') ? 'This PIN is not right. It is on the label of the board.' : 'It is on the label of the board. This browser keeps it.');
-    $('pin').value = '';
-    if (!await ask($('pin-dialog'))) return false;
-    localStorage.setItem('pin', $('pin').value.trim());
+    if (answer.ok) { refresh(); return quiet ? 'ok' : true; }
+    if (answer.status !== 403 || text.startsWith('too many')) { if (quiet) return text; toast(`Not changed: ${text}.`); return false; }
+    if (!await askPin()) return false;
   }
   return false;
+}
+async function askPin() {
+  put($('pin-text'), localStorage.getItem('pin') ? 'This PIN is not right. It is on the label of the board, if you did not change it.' : 'It is on the label of the board. This browser keeps it.');
+  $('pin').value = '';
+  if (!await ask($('pin-dialog'))) return false;
+  localStorage.setItem('pin', $('pin').value.trim());
+  return true;
 }
 async function refresh() {
   try {
@@ -372,7 +286,6 @@ async function refresh() {
   } catch { /* The check below shows it. */ }
   const lost = Date.now() - lastGood > 4000;
   $('lost').hidden = !lost;
-  if (lost) { $('link-dot').className = 'dot off'; put($('link-text'), 'No contact'); }
 }
 async function refreshHistory() {
   try { history = await (await fetch('api/history')).json(); drawChart(); } catch { /* The next one. */ }
@@ -395,6 +308,8 @@ const EVENTS = {
   heat_pump_on: 'Heat pump switched on', heat_pump_off: 'Heat pump switched off', gas_on: 'Gas switched on', gas_off: 'Gas switched off',
   heat_pump_not_running: 'The heat pump did not start', gas_locked_out: 'Gas heater locked out', gas_silent: 'Gas heater sent no data: cut off',
   boost_too_long: 'Longest boost reached: gas stopped', heat_pump_fault: 'Fault in the heat pump', takeover: 'The other heater took over', no_heat: 'No heater can heat',
+  control_stalled: 'Safety stop: the heating rules did not run', panel_silent: 'Safety stop: panel silent', water_unknown: 'Safety stop: no water temperature',
+  water_too_hot: 'Safety stop: water too hot', heat_pump_too_hot: 'Safety stop: water too hot for the heat pump', contact_stuck: 'Safety stop: a contact does not open', restarts: 'Safety stop: too many restarts', safety_reset: 'Safety stop ended by a person',
   gas_reset: 'Gas permitted again', answer_on: 'The board answers the panel', answer_off: 'The board only listens'
 };
 const FAULTS = [[1, 'water sensor shorted'], [2, 'water sensor open'], [4, 'high water temperature'], [8, 'field interlock'], [16, 'high limit'], [32, 'air sensor shorted']];
@@ -411,6 +326,19 @@ const resetGas = async () => {
   put($('confirm-ok'), 'Permit gas');
   if (await ask($('confirm'))) send('reset_gas');
 };
+const resetSafety = async () => {
+  put($('confirm-title'), 'End the safety stop?'); put($('confirm-text'), 'Do this only when the cause was found and corrected.'); put($('confirm-ok'), 'End the stop');
+  if (await ask($('confirm'))) send('reset_safety');
+};
+const STOPS = {
+  control_stalled: ['Both heaters stopped: the heating rules did not run in time', 'They start again by themselves after 5 minutes. If it happens again, save the console log and look for an update.'],
+  panel_silent: ['Both heaters stopped: the panel is silent', 'Check the cable of the panel.'],
+  water_unknown: ['Both heaters stopped: the water temperature is not known', 'Check the water sensor of the panel and the filter pump.'],
+  water_too_hot: ['Both heaters stopped: the water is too hot', 'It is 41° or more. Check the set point and the sensor before you use the spa.'],
+  heat_pump_too_hot: ['The heaters stopped: the water is too hot for the heat pump', 'It is 33° or more while the heat pump was on.'],
+  contact_stuck: ['A heater contact does not open', 'Switch off the power of both heaters now. A licensed person must check the relay.', 'The relay was repaired', resetSafety],
+  restarts: ['The board restarted several times by itself', 'Both heaters stay off. Check its power supply.', 'The cause was corrected', resetSafety]
+};
 const ALERTS = [
   ['no_heat', true, 'The water is not being heated', 'Heat is wanted, but no heater can give it. See the other messages and the limit of the heat pump under Settings.'],
   ['gas_locked_out', true, 'The gas heater has locked itself out', 'Its gas is cut off. Look at the display of the heater and reset it there. If it happens again, call a gasfitter.', 'The heater was reset', resetGas],
@@ -420,115 +348,116 @@ const ALERTS = [
   ['boost_too_long', false, 'Gas stopped after the longest boost', 'The heat pump continues if the water is not too warm for it. Put the cover on the spa, or set a longer time.']
 ];
 
+
 // ---- Drawing
 
+const warning = '<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L2 20h20zM12 10v4M12 17h.01"/></svg>';
 // Warm enough for the heat pump, and the user chose no gas: that is no fault.
 const atLimitByChoice = () => app.alerts.pump_limit && !app.alerts.gas_locked_out && !app.alerts.gas_silent && !app.alerts.boost_too_long;
 let alertKey = '';
 function drawAlerts() {
-  const active = ALERTS.filter(([name]) => app.alerts[name] && !(name === 'no_heat' && atLimitByChoice()));
-  const takeover = app.alerts.takeover ? (app.gas.wanted ? 'The gas heater has taken over for the spa.' : 'The heat pump has taken over for the spa.') : '';
+  const active = ALERTS.filter(([name]) => app.alerts[name] && !(name === 'no_heat' && atLimitByChoice())).map(([, , ...rest]) => rest);
+  if (STOPS[app.safety]) active.unshift(STOPS[app.safety]);
+  const takeover = app.alerts.takeover ? (app.gas.wanted ? 'The gas heater has taken over for the spa. ' : 'The heat pump has taken over for the spa. ') : '';
   const key = active.map(a => a[0]).join() + takeover;
   if (key === alertKey) return;
   alertKey = key;
-  const box = $('alerts'); box.replaceChildren(); box.hidden = !active.length;
-  for (const [, bad, title, text, button, action] of active) {
-    const card = make('div', '', bad ? 'alert bad' : 'alert');
-    card.append(make('h2', `⚠ ${title}`));
-    if (takeover && active.length) card.append(make('p', takeover));
-    card.append(make('p', text));
-    if (button) { const b = make('button', button, 'button'); b.onclick = action; card.append(b); }
-    box.append(card);
-  }
+  $('alerts').replaceChildren(...active.map(([title, text, button, action]) => {
+    const card = make('div', '', 'status fault'), words = make('div');
+    card.innerHTML = warning; words.append(make('h2', title), make('p', takeover + text)); card.append(words);
+    if (button) { const b = make('button', button); b.onclick = action; card.append(b); }
+    return card;
+  }));
 }
 
-function drawHeat() {
-  const { panel, heat_pump: pump, gas } = app;
-  const target = panel.spa ? panel.spa_set_point : panel.pool_set_point;
-  const name = panel.spa ? 'Spa' : 'Pool';
-  const known = panel.alive && panel.water_valid;
-  put($('body-name'), known ? name : 'Water');
+const ICONS = { heat: 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-6 2-10z', ready: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 12l3 3 5-6', wait: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 7v5l3 2', off: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 12h8' };
+const value = (id, text, kind = '') => { put($(id), text); $(id).className = `value ${kind}`; };
+function drawHome() {
+  const { panel, heat_pump: pump, gas, settings } = app;
+  const target = panel.spa ? panel.spa_set_point : panel.pool_set_point, name = panel.spa ? 'Spa' : 'Pool', known = panel.alive && panel.water_valid;
   put($('water'), known ? degrees(panel.water) : '--');
-  put($('target'), known ? `set to ${degrees(target)}` : '');
+  put($('target'), known ? `${name}, set to ${degrees(target)}` : 'Water');
 
-  const working = [pump.running && 'the heat pump', gas.state === 'firing' && 'gas'].filter(Boolean);
-  const starting = pump.wanted || gas.wanted;
-  let say;
-  if (!panel.alive) say = 'No panel. Both heaters are off.';
-  else if (!app.settings.answer) say = 'The board only listens. Finish the installation check.';
-  else if (!known) say = 'The pump is off, so the temperature is not known.';
-  else if (app.alerts.no_heat && atLimitByChoice()) say = `The heat pump stops at ${app.settings.heat_pump_limit}°, and gas is not chosen`;
-  else if (app.alerts.no_heat) say = 'Heat is wanted, but no heater can run';
-  else if (working.length) say = `Heating with ${working.join(' and ')}`;
-  else if (panel.heat_wanted && starting) say = 'The heaters are starting';
-  else if (panel.heat_wanted && app.restart_wait_s) say = `Heating starts in ${span(app.restart_wait_s)}`;
-  else if (panel.heat_wanted) say = 'Heat is wanted, but no heater can run';
-  else if (app.bench.source === 'bench' && app.bench.cooling_down) say = 'The heaters are off and cool down';
-  else if (panel.water >= target) say = `The ${name.toLowerCase()} is ready`;
-  else say = `${name} heat is off`;
-  put($('say'), say);
+  const working = [pump.running && 'the heat pump', gas.state === 'firing' && 'gas'].filter(Boolean), starting = pump.wanted || gas.wanted;
+  let say, icon = 'off', kind = '', why = REASONS[gas.reason] ? REASONS[gas.reason](app) : '';
+  if (!panel.alive) { say = 'The panel is not heard'; why = 'Both heaters are off.'; }
+  else if (!settings.answer) { say = 'The board only listens'; why = 'Finish the installation check under Pool panel.'; }
+  else if (!known) { say = 'The water temperature is not known'; why = 'The panel gives it only while the filter pump runs.'; }
+  else if (app.alerts.no_heat && atLimitByChoice()) { say = `The heat pump stops at ${settings.heat_pump_limit}°`; why = 'You chose no gas for this session or for the spa.'; icon = 'ready'; }
+  else if (app.alerts.no_heat) { say = 'Heat is wanted, but no heater can run'; kind = 'fault'; }
+  else if (working.length) {
+    say = `Heating with ${working.join(' and ')}`; icon = 'heat'; kind = gas.state === 'firing' ? 'gas' : 'pump';
+    const time = app.ready_min >= 0 ? `Ready in about ${span(app.ready_min * 60)}.` : panel.spa && !settings.spa_litres ? 'Set the water in the spa under All heating rules to see a time.' : `${degrees(Math.max(0, target - panel.water))} to go.`;
+    why = `${time} ${why}`;
+  }
+  else if (panel.heat_wanted && starting) { say = 'The heaters are starting'; icon = 'wait'; kind = 'ok'; }
+  else if (panel.heat_wanted && app.restart_wait_s) { say = `Heating starts in ${span(app.restart_wait_s)}`; why = 'After a stop, a heater rests for 5 minutes. This protects the compressor.'; icon = 'wait'; kind = 'ok'; }
+  else if (panel.heat_wanted) { say = 'Heat is wanted, but no heater can run'; kind = 'fault'; }
+  else if (app.bench.source === 'bench' && app.bench.cooling_down) { say = 'The heaters are off and cool down'; icon = 'wait'; kind = 'ok'; }
+  else if (panel.water >= target) { say = `The ${name.toLowerCase()} is warm`; icon = 'ready'; kind = 'ok'; }
+  else { say = `${name} heat is off at the panel`; }
+  put($('say'), say); put($('why'), why); $('now').className = `status ${kind}`; $('now-icon').setAttribute('d', ICONS[icon]);
 
-  const heating = working.length > 0 && known;
-  $('progress').hidden = !heating;
-  if (heating) {
-    const from = Math.min(drawHeat.from ?? panel.water, panel.water);
-    drawHeat.from = from;
-    $('progress-bar').style.width = `${Math.max(3, Math.min(100, 100 * (panel.water - from) / Math.max(1, target - from)))}%`;
-    put($('ready'), app.ready_min >= 0 ? `Ready in about ${span(app.ready_min * 60)}` : panel.spa && !app.settings.spa_litres ? 'Set the water volume under Settings to see a time.' : `${degrees(Math.max(0, target - panel.water))} to go`);
-  } else if (!panel.heat_wanted) drawHeat.from = undefined;
-
-  const waiting = panel.heat_wanted && app.restart_wait_s && !starting;
-  put($('why'), waiting ? 'After a stop, a heater rests for 5 minutes. This protects the compressor.' : REASONS[gas.reason] ? REASONS[gas.reason](app) : '');
+  const pumpFault = app.alerts.heat_pump_fault || app.alerts.heat_pump_not_running, gasFault = app.alerts.gas_locked_out || app.alerts.gas_silent;
+  value('pump-text', pumpFault ? 'Fault' : !pump.responding ? 'Sends no data' : pump.running ? `Running, ${(pump.power_w / 1000).toFixed(1)} kW` : pump.wanted ? 'Starting' : 'Off', pumpFault ? 'bad' : pump.running ? 'pump' : '');
+  value('gas-text', gasFault ? 'Cut off' : GAS_STATES[gas.state], gasFault ? 'bad' : gas.state === 'firing' ? 'gas' : '');
 
   const spaOn = known && panel.spa;
   for (const b of all('#session button')) { b.setAttribute('aria-pressed', b.dataset.value === app.session); b.disabled = !spaOn; }
-  put($('session-text'), !spaOn ? 'Start the spa to choose.' : { none: 'The rules under Settings decide when gas helps.', faster: 'Gas helps until the spa is switched off.', no_gas: 'Only the heat pump heats, up to its own limit, until the spa is switched off.' }[app.session]);
+  put($('session-text'), !spaOn ? 'Start the spa to choose.' : { none: 'The heating rules decide when gas helps.', faster: 'Gas helps until the spa is switched off.', no_gas: 'Only the heat pump heats, up to its own limit, until the spa is switched off.' }[app.session]);
 
-  const pumpFault = app.alerts.heat_pump_fault || app.alerts.heat_pump_not_running;
-  $('pump-icon').className = `icon ${pumpFault ? 'fault' : pump.running ? 'pump-on' : ''}`;
-  put($('pump-text'), pumpFault ? 'Fault' : !pump.responding ? 'Sends no data' : pump.running ? `Running, ${(pump.power_w / 1000).toFixed(1)} kW` : pump.wanted ? 'Starting' : 'Off');
-  const gasFault = app.alerts.gas_locked_out || app.alerts.gas_silent;
-  $('gas-icon').className = `icon ${gasFault ? 'fault' : gas.state === 'firing' ? 'gas-on' : ''}`;
-  put($('gas-text'), gasFault ? 'Cut off' : GAS_STATES[gas.state]);
-
-  const list = app.events.slice(0, 8), key = JSON.stringify(list) + Math.floor(app.now_s / 20);
-  if (drawHeat.events !== key) {
-    drawHeat.events = key;
-    $('events').replaceChildren(...list.map(([at, code]) => { const li = make('li'); li.append(make('time', `${span(app.now_s - at)} ago`), make('span', EVENTS[code] || code)); return li; }));
-  }
+  put($('name'), app.name); document.title = app.name; put($('version'), `Version ${board.version}${board.kind === 'emulator' ? ', emulator' : ''}`);
+  value('heater-text', { automatic: 'Automatic', heat_pump: 'Heat pump only', gas: 'Gas only' }[settings.spa_heater]);
+  value('link-text', app.bench.source !== 'link' ? 'Demonstration' : !panel.alive ? 'Not heard' : settings.answer ? 'Connected' : 'Only listens', app.bench.source === 'link' && panel.alive && settings.answer ? 'good' : '');
+  value('network-value', networkName()); value('name-value', app.name); value('firmware-value', board.version);
+  const times = app.link.wire.count ? app.link.wire : app.link.reply;
+  value('timing-value', times.count ? `${(times.max_us / 1000).toFixed(1)} ms at most` : 'Not measured yet');
+  value('last-event', app.events.length ? EVENTS[app.events[0][1]] || app.events[0][1] : '');
+  value('demo-value', { bench: 'Small panel', usb: 'Panel emulator on a PC', link: 'Off' }[app.bench.source]);
+  for (const e of all('[data-board]')) e.hidden = board.kind === 'emulator' || board.kind === 'usb';
 }
+const networkName = () => ({ setup: 'Own setup network', joining: 'Joining', joined: board.network.address, wired: board.network.address }[board.network.mode] || 'Off');
 
-function fill(list, rows) {
-  const key = JSON.stringify(rows);
-  if (list.dataset.key === key) return;
-  list.dataset.key = key;
-  list.replaceChildren(...rows.flatMap(([name, value]) => [make('dt', name), make('dd', value)]));
+function rows(box, list) {
+  const key = JSON.stringify(list);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren(...list.map(([name, text, kind]) => { const row = make('div', '', 'item'); row.append(make('span', name, 'label'), make('span', text, `value ${kind || ''}`)); return row; }));
 }
-function drawHeaters() {
-  const { heat_pump: p, gas: g, report: r, panel } = app;
-  const flow = panel.alive && panel.water_valid;
-  fill($('pump-data'), [
-    ['State', p.running ? 'Running' : p.wanted ? 'Told to run' : 'Off'], ['Contact', p.contact ? 'Closed' : 'Open'], ['Data', p.responding ? 'Received' : 'None'],
-    ['Power', `${p.power_w} W`], ['Water in', flow ? degrees(p.water_in) : '--'], ['Water out', flow ? degrees(p.water_out) : '--'], ['Starts', `${p.starts}`], ['Running time', span(p.run_s)]]);
-  fill($('gas-data'), [
-    ['State', GAS_STATES[g.state]], ['Gas cut-off', g.cut_off_closed ? 'Gas permitted' : 'Open: no gas'], ['Data', g.responding ? 'Received' : 'None'],
-    ['Set point sent', g.wanted ? degrees(g.set_point) : '--'], ['Water in', flow ? degrees(g.water_in) : '--'], ['Water out', flow ? degrees(g.water_out) : '--'], ['Ignitions', `${g.ignitions}`]]);
-  fill($('report-data'), [['Heating', r.heating ? 'Yes' : 'No'], ['Off line', r.off_line ? 'Yes' : 'No'], ['Faults', faultText(r.faults)]]);
+function drawDetails() {
+  const { heat_pump: p, gas: g, report: r, panel, link } = app, flow = panel.alive && panel.water_valid, ms = us => `${(us / 1000).toFixed(2)} ms`;
+  rows($('pump-data'), [
+    ['State', p.running ? 'Running' : p.wanted ? 'Told to run' : 'Off'], ['Contact', p.contact ? 'Closed' : 'Open'], ['Data', p.responding ? 'Received' : 'None'], ['Power', `${p.power_w} W`],
+    ['Water in', flow ? degrees(p.water_in) : '--'], ['Water out', flow ? degrees(p.water_out) : '--'], ['Starts', `${p.starts}`], ['Running time', span(p.run_s)]]);
+  rows($('gas-data'), [
+    ['State', GAS_STATES[g.state]], ['Gas cut-off', g.cut_off_closed ? 'Gas permitted' : 'Open: no gas'], ['Data', g.responding ? 'Received' : 'None'], ['Set point sent', g.wanted ? degrees(g.set_point) : '--'],
+    ['Water in', flow ? degrees(g.water_in) : '--'], ['Water out', flow ? degrees(g.water_out) : '--'], ['Ignitions', `${g.ignitions}`]]);
+  rows($('report-data'), [['Heating', r.heating ? 'Yes' : 'No'], ['Off line', r.off_line ? 'Yes' : 'No'], ['Faults', faultText(r.faults)]]);
+  rows($('events'), app.events.map(([at, code]) => [EVENTS[code] || code, `${span(app.now_s - at)} ago`, STOPS[code] ? 'bad' : '']));
+
+  const from = link.wire.count ? link.wire : link.reply;
+  rows($('timing-data'), [['Longest time', from.count ? ms(from.max_us) : '--'], ['Answers sent', `${link.sent}`], ['Answers dropped or missed', `${link.dropped + link.bench_no_reply}`, link.dropped + link.bench_no_reply ? 'bad' : ''], ['Damaged messages on the cable', `${link.damaged}`]]);
+  const names = ['up to 0.1 ms', 'up to 0.25 ms', 'up to 0.5 ms', 'up to 0.75 ms', 'up to 1 ms', 'up to 1.5 ms', 'up to 2 ms', 'up to 5 ms', 'up to 10 ms', 'longer'];
+  const counts = names.map((n, i) => [n, link.wire.counts[i], link.reply.counts[i]]).filter(c => c[1] || c[2]), key = JSON.stringify(counts);
+  if (drawDetails.key !== key) { drawDetails.key = key; $('latency-table').hidden = !counts.length; $('latency').replaceChildren(...counts.map(c => { const tr = make('tr'); tr.append(...c.map(v => make('td', `${v}`))); return tr; })); }
+  rows($('processor-data'), board.kind === 'emulator' ? [] : [['Safety core, idle', `${board.safety_idle_percent} %`], ['Other core, idle', `${board.idle_percent} %`], ['Free memory', `${Math.round(board.free_heap / 1024)} KB`], ['Lowest free memory', `${Math.round(board.lowest_heap / 1024)} KB`]]);
+
+  rows($('network-data'), [['State', { setup: 'Own network for the setup', joining: 'Joining your Wi-Fi', joined: 'Wi-Fi', wired: 'Cable' }[board.network.mode] || 'Off'], ['Address', board.network.address || '--'], ['Name', 'heater-bridge.local']]);
+  put($('network-text'), { setup: 'Give the board the name and password of your home network.', joining: 'The board tries to join. Heating also works without the network.' }[board.network.mode] || 'Heating also works without the network.');
+  rows($('firmware-data'), [['Installed version', board.version], ['Chip', board.kind], ['Running for', span(board.up_s)]]);
 }
 
 function drawSettings() {
   const s = app.settings;
   for (const b of all('#spa-heater button')) b.setAttribute('aria-pressed', b.dataset.value === s.spa_heater);
   for (const step of all('.step')) {
-    const d = step.dataset, value = d.key ? s[d.key] : app.bench[d.benchKey], off = !('noOff' in d) && value === 0;
-    const [less, more] = step.querySelectorAll('button');
-    put(step.querySelector('output'), off ? (d.key === 'spa_litres' ? 'Not set' : 'Off') : `${value}${d.unit}`);
-    step.dataset.value = value;
-    less.disabled = 'noOff' in d || d.key === 'longest_boost' ? value <= +d.min : off;
-    more.disabled = value >= +d.max;
+    const d = step.dataset, now = d.key ? s[d.key] : app.bench[d.benchKey], off = !('noOff' in d) && now === 0, [less, more] = step.querySelectorAll('button');
+    put(step.querySelector('output'), off ? (d.key === 'spa_litres' ? 'Not set' : 'Off') : `${now}${d.unit}`);
+    step.dataset.value = now; less.disabled = 'noOff' in d ? now <= +d.min : off; more.disabled = now >= +d.max;
   }
   const check = (e, on) => e.setAttribute('aria-checked', !!on);
-  check($('takeover'), s.takeover); check($('profiling'), s.profiling); check($('stress'), board.stress);
+  for (const e of all('[data-setting]')) check(e, s[e.dataset.setting]);
+  check($('stress'), board.stress);
   for (const e of all('.switch[data-bench]')) check(e, app.bench[e.dataset.bench]);
   for (const e of all('select[data-bench]')) if (document.activeElement !== e) e.value = `${app.bench[e.dataset.bench]}`;
 }
@@ -555,40 +484,25 @@ function installSteps() {
       finding: link.other_answers ? 'Another heater already answers at this address. Do not go on.' : settings.answer ? 'The panel gets answers' : link.polls ? 'The panel asks for a JXi, and nobody else answers' : 'The panel has not asked for a JXi yet. This can take half a minute.',
       button: settings.answer ? 'Only listen again' : link.polls && !link.other_answers ? 'Start to answer' : '', action: () => send(`answer ${settings.answer ? 0 : 1}`) },
     { title: 'Try the heat pump', text: 'Switch on Pool Heat at the panel. The water must be colder than the set point. After a start of the board this takes up to 6 minutes.', done: seen.pump, finding: seen.pump ? 'The heat pump ran' : p.contact ? 'The contact is closed. Waiting for the heat pump.' : '' },
-    { title: 'Try the gas heater', text: 'Switch on the spa and Spa Heat, and choose Heat faster on the Heat page. Stay at the heater until it burns.', done: seen.gas, finding: seen.gas ? 'The gas heater burned' : g.wanted ? GAS_STATES[g.state] : '' },
+    { title: 'Try the gas heater', text: 'Switch on the spa and Spa Heat, and choose Heat faster here. Stay at the heater until it burns.', done: seen.gas, finding: seen.gas ? 'The gas heater burned' : g.wanted ? GAS_STATES[g.state] : '' },
     { title: 'Prove that it stops safely', text: 'While it heats, pull the panel cable out of the board. Both heaters must stop within 10 seconds. Then connect the cable again.', done: seen.failsafe, finding: seen.failsafe ? 'Both heaters stopped' : '' }
   ];
 }
 function drawInstall() {
-  const steps = installSteps(), next = steps.findIndex(s => !s.done);
-  const key = JSON.stringify(steps.map(s => [s.done, s.problem, s.finding, s.button]));
-  if (drawInstall.key !== key) {
-    drawInstall.key = key;
-    $('steps').replaceChildren(...steps.map((s, i) => {
-      const li = make('li', '', s.problem ? 'problem' : s.done ? 'done' : i === next ? 'next' : '');
-      li.append(make('span', s.problem ? '!' : s.done ? '✓' : `${i + 1}`, 'mark'));
-      const body = make('div'); body.append(make('h3', s.title), make('p', s.text, 'quiet'));
-      if (s.finding) body.append(make('p', s.finding, 'finding'));
-      if (s.button) { const b = make('button', s.button, `button${i === next ? ' main' : ''}`); b.style.marginTop = '10px'; b.onclick = s.action; body.append(b); }
-      li.append(body); return li;
-    }));
-  }
-
-  const { link } = app, ms = us => `${(us / 1000).toFixed(2)} ms`;
-  const from = link.wire.count ? link.wire : link.reply;
-  put($('longest'), from.count ? ms(from.max_us) : '--');
-  put($('missed'), `${link.dropped + link.bench_no_reply} of ${link.sent + link.dropped}`);
-  const names = ['up to 0.1 ms', 'up to 0.25 ms', 'up to 0.5 ms', 'up to 0.75 ms', 'up to 1 ms', 'up to 1.5 ms', 'up to 2 ms', 'up to 5 ms', 'up to 10 ms', 'longer'];
-  const rows = names.map((n, i) => [n, link.wire.counts[i], link.reply.counts[i]]).filter(r => r[1] || r[2]);
-  const latencyKey = JSON.stringify(rows);
-  if (drawInstall.latency !== latencyKey) {
-    drawInstall.latency = latencyKey;
-    $('latency').replaceChildren(...rows.map(r => { const tr = make('tr'); tr.append(...r.map(v => make('td', `${v}`))); return tr; }));
-  }
-  put($('stress-text'), board.stress ? `The processor is idle for ${board.idle_percent} % of the time.` : 'Keeps the processor busy, to show that the answer stays on time.');
-  const n = board.network;
-  $('wifi').hidden = n.mode === 'simulator';
-  put($('network-text'), { setup: 'The board has its own network, for the setup. Give it the name and password of your home network.', joining: 'The board tries to join your network.', joined: `The board is on your network at ${n.address}. Heating also works without the network.`, simulator: 'The simulator has no network of its own.' }[n.mode] || 'The network is off.');
+  // A demonstration on a board proves nothing about its wiring.
+  const isDemo = app.bench.source !== 'link' && board.kind !== 'emulator';
+  $('install-demo').hidden = !isDemo; $('steps').hidden = $('install-again').hidden = isDemo;
+  if (isDemo) return;
+  const steps = installSteps(), next = steps.findIndex(s => !s.done), key = JSON.stringify(steps.map(s => [s.done, s.problem, s.finding, s.button]));
+  if (drawInstall.key === key) return;
+  drawInstall.key = key;
+  $('steps').replaceChildren(...steps.map((s, i) => {
+    const li = make('li', '', s.problem ? 'problem' : s.done ? 'done' : i === next ? 'next' : ''), body = make('div');
+    body.append(make('h3', s.title), make('p', s.text));
+    if (s.finding) body.append(make('p', s.finding, 'finding'));
+    if (s.button) { const b = make('button', s.button, i === next ? 'main' : ''); b.style.marginTop = '10px'; b.onclick = s.action; body.append(b); }
+    li.append(make('span', s.problem ? '!' : s.done ? '✓' : `${i + 1}`, 'mark'), body); return li;
+  }));
 }
 
 // ---- Demonstration
@@ -603,17 +517,86 @@ const STORIES = [
   ['The panel cable is cut', 'Both heaters stop within 10 seconds.', ['speed 1', 'bench_cable 0'], true]
 ];
 async function playStory([, , commands, keep]) {
-  const start = keep ? [] : ['source bench', 'speed 30', 'bench_cable 1', 'heat_pump_fault none', 'heat_pump_output 100', 'gas_fault none', 'reset_gas', 'spa_heater automatic', 'answer 1', 'bench_pool_heat 0', 'bench_spa 0', ...(app.settings.spa_litres ? [] : ['spa_litres 1500'])];
+  const start = keep ? [] : ['source bench', 'answer 1', 'speed 30', 'bench_cable 1', 'heat_pump_fault none', 'heat_pump_output 100', 'gas_fault none', 'reset_gas', 'spa_heater automatic', 'bench_pool_heat 0', 'bench_spa 0', ...(app.settings.spa_litres ? [] : ['spa_litres 1500'])];
   const end = keep ? [] : ['bench_spa_heat 1', 'bench_spa 1'];
   for (const command of [...start, ...commands, ...end]) if (!await send(command)) return;
-  drawHeat.from = undefined; show('heat'); scrollTo(0, 0);
+  show('home');
 }
 function drawDemo() {
-  const b = app.bench, usb = b.source === 'usb';
-  $('bench-controls').hidden = usb;
-  put($('source-text'), usb ? 'The AquaLink emulator on the PC is the panel now. Use its OneTouch.' : 'It asks as the AquaLink panel does, and shows here what it got back.');
-  fill($('bench-sees'), usb ? [] : [['The panel sees heating', b.sees_heating ? 'Yes' : 'No'], ['The panel sees faults', faultText(b.sees_faults)], ['Cooldown', b.cooling_down ? 'Running' : 'No']]);
+  const b = app.bench, source = b.source;
+  $('bench-controls').hidden = source !== 'bench'; $('speed-label').hidden = source === 'link';
+  $('leave-demo').hidden = source !== 'bench' || board.network.mode === 'simulator';
+  put($('source-text'), { usb: 'The AquaLink emulator on the PC is the panel now. Use its OneTouch.', bench: 'A small panel inside the board is the panel now. It asks as the AquaLink panel does.', link: 'The cable of the pool panel is used now. A situation below takes its place until you end the demonstration. Until then the pool panel gets no answers.' }[source]);
+  rows($('bench-sees'), [['The panel sees heating', b.sees_heating ? 'Yes' : 'No'], ['The panel sees faults', faultText(b.sees_faults)], ['Cooldown', b.cooling_down ? 'Running' : 'No']]);
 }
+
+// ---- Console: events of the board, messages of the panel, and commands
+
+const log = { lines: [], after: 0, offset: 0, filter: 'all', paused: false, seen: new Set(), typed: [] };
+const COMMANDS = 'session none|faster|no_gas, spa_heater automatic|heat_pump|gas, gas_from 30-40, gas_colder 2-15, longest_warm_up 30-240, longest_boost 30-240, heat_pump_limit 25-32, takeover 0|1, spa_litres 200-20000, name TEXT, answer 0|1, reset_gas, reset_safety, reset_link, source link|bench, restart. Zero switches a rule off. Over the USB cable also: label (setup password and PIN).';
+function explain(sent, hex) {
+  const b = hex.split(' ').map(x => parseInt(x, 16));
+  if (sent) return b[1] === 1 ? 'reply: here is a JXi' : b[1] === 13 ? `reply: ${b[2] & 8 ? 'heating' : 'not heating'}${b[2] & 16 ? ', off line' : ''}, faults ${faultText(b[4])}` : 'reply';
+  if (b[0] === 0x68 && b[1] === 0) return 'panel: is a JXi here?';
+  if (b[0] === 0x68 && b[1] === 12) {
+    const unit = b[2] & 4 ? '°C' : '°F', body = b[2] & 2 ? `spa, set to ${b[4]} ${unit}` : b[2] & 1 ? `pool, set to ${b[3]} ${unit}` : 'pump off';
+    return `panel: ${body}, water ${b[2] & 16 && b[5] !== 255 ? `${b[5]} ${unit}` : 'not known'}, ${b[2] & 8 ? 'heat' : 'no heat'}`;
+  }
+  return b[0] === 0 ? 'answer of another device' : `message to another device (${hex.slice(0, 2)})`;
+}
+function addLine(kind, at, text, detail) {
+  log.lines.push({ kind, at, text, detail });
+  if (log.lines.length > 2000) log.lines.splice(0, 500);
+}
+const clock = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+const isShown = l => log.filter === 'all' || l.kind === 'typed' || (log.filter === 'panel') === (l.kind === 'sent' || l.kind === 'heard');
+function drawLog() {
+  const box = $('log'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.replaceChildren(...log.lines.filter(isShown).slice(-400).map(l => {
+    const line = make('div', '', l.kind), text = make('span', l.text), time = make('time', clock(l.at));
+    if (l.detail) text.append(' ', make('em', l.detail));
+    line.append(time, text); return line;
+  }));
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+async function refreshLog() {
+  if (!app || log.paused || $('log').closest('section').hidden) return;
+  const before = log.lines.length;
+  for (const [at, code] of [...app.events].reverse()) {
+    const key = `${at} ${code}`;
+    if (log.seen.has(key)) continue;
+    log.seen.add(key); addLine(STOPS[code] ? 'stop' : 'event', Date.now() - (app.now_s - at) * 1000 / (app.bench.speed || 1), EVENTS[code] || code);
+  }
+  try {
+    const answer = await (await fetch(`api/bus?after=${log.after}`)).json(), offset = Date.now() - answer.now;
+    log.after = answer.next;
+    for (const [, at, sent, hex, cut] of answer.frames) addLine(sent ? 'sent' : 'heard', at + offset, hex + (cut ? ' …' : ''), explain(sent, hex));
+  } catch { /* The next one. */ }
+  if (log.lines.length !== before) { log.lines.sort((a, b) => a.at - b.at); drawLog(); }
+}
+$('command-form').onsubmit = async e => {
+  e.preventDefault();
+  const text = $('command').value.trim();
+  if (!text) return;
+  $('command').value = ''; log.typed.push(text); log.position = log.typed.length;
+  addLine('typed', Date.now(), `> ${text}`);
+  if (text === 'help') addLine('typed', Date.now(), COMMANDS);
+  else addLine('typed', Date.now(), await send(text, true) || 'Cancelled');
+  drawLog(); $('log').scrollTop = $('log').scrollHeight;
+};
+$('command').onkeydown = e => {
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault(); log.position = Math.max(0, Math.min(log.typed.length, (log.position ?? 0) + (e.key === 'ArrowUp' ? -1 : 1))); $('command').value = log.typed[log.position] || '';
+};
+const setFilter = name => { log.filter = name; for (const b of all('#log-filter button')) b.setAttribute('aria-pressed', b.dataset.value === name); drawLog(); $('log').scrollTop = $('log').scrollHeight; };
+for (const b of all('#log-filter button')) b.onclick = () => setFilter(b.dataset.value);
+$('log-pause').onclick = () => { log.paused = !log.paused; put($('log-pause'), log.paused ? 'Continue' : 'Pause'); };
+$('log-clear').onclick = () => { log.lines = []; drawLog(); };
+$('log-save').onclick = () => {
+  const link = make('a'); link.download = 'heater-bridge-log.txt';
+  link.href = URL.createObjectURL(new Blob([log.lines.filter(isShown).map(l => `${new Date(l.at).toISOString()}  ${l.text}${l.detail ? `  (${l.detail})` : ''}\n`).join('')], { type: 'text/plain' }));
+  link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
 
 // ---- Chart: water as a line, and one strip for each heater below it
 
@@ -622,7 +605,7 @@ function drawChart() {
   if (!box.clientWidth) return;
   const points = history ? history.points : [];
   const valid = points.filter(p => p[1] & 4);
-  if (valid.length < 2) { box.replaceChildren(make('p', 'The line starts after the first minutes with the pump on.', 'quiet')); return; }
+  if (valid.length < 2) { box.replaceChildren(make('p', 'The line starts after the first minutes with the pump on.')); return; }
   const W = Math.max(280, box.clientWidth), H = 250, L = 38, R = 14, T = 12, B = 170, gapStrip = 190;
   const low = Math.floor(Math.min(...valid.map(p => p[0])) / 10) - 1, high = Math.ceil(Math.max(...valid.map(p => p[0])) / 10) + 1;
   const x = i => L + (W - L - R) * i / Math.max(1, points.length - 1), y = v => B - (B - T) * (v / 10 - low) / (high - low);
@@ -632,13 +615,13 @@ function drawChart() {
   svg.setAttribute('aria-label', `Water from ${degrees(valid[0][0] / 10)} to ${degrees(valid.at(-1)[0] / 10)}`);
   const add = (tag, attributes, text) => { const e = document.createElementNS(NS, tag); for (const k in attributes) e.setAttribute(k, attributes[k]); if (text) e.textContent = text; svg.append(e); return e; };
   const by = Math.max(1, Math.ceil((high - low) / 5));
-  for (let v = low; v <= high; v += by) { add('line', { x1: L, x2: W - R, y1: y(v * 10), y2: y(v * 10), stroke: 'var(--grid)' }); add('text', { x: L - 8, y: y(v * 10) + 4, 'text-anchor': 'end' }, `${v}°`); }
+  for (let v = low; v <= high; v += by) { add('line', { x1: L, x2: W - R, y1: y(v * 10), y2: y(v * 10), stroke: 'var(--button)' }); add('text', { x: L - 8, y: y(v * 10) + 4, 'text-anchor': 'end' }, `${v}°`); }
   let path = '', pen = false;
   points.forEach((p, i) => { if (p[1] & 4) { path += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[0]).toFixed(1)}`; pen = true; } else pen = false; });
-  add('path', { d: path, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-linejoin': 'round' });
+  add('path', { d: path, fill: 'none', stroke: 'var(--text)', 'stroke-width': 2, 'stroke-linejoin': 'round' });
   [[1, 'var(--pump)', 0], [2, 'var(--gas)', 1]].forEach(([bit, color, row]) => {
     const top = gapStrip + row * 18;
-    add('rect', { x: L, y: top, width: W - L - R, height: 12, rx: 4, fill: 'var(--grid)' });
+    add('rect', { x: L, y: top, width: W - L - R, height: 12, rx: 4, fill: 'var(--button)' });
     for (let i = 0; i < points.length; i++) {
       if (!(points[i][1] & bit)) continue;
       const start = i; while (i + 1 < points.length && points[i + 1][1] & bit) i++;
@@ -647,7 +630,7 @@ function drawChart() {
   });
   const total = (points.length - 1) * history.step_s;
   add('text', { x: L, y: H - 6 }, `${span(total)} ago`); add('text', { x: W - R, y: H - 6, 'text-anchor': 'end' }, 'now');
-  const line = add('line', { y1: T, y2: gapStrip + 30, stroke: 'var(--ink-2)', 'stroke-dasharray': '3 3', visibility: 'hidden' });
+  const line = add('line', { y1: T, y2: gapStrip + 30, stroke: 'var(--dim)', 'stroke-dasharray': '3 3', visibility: 'hidden' });
   const tip = make('div', '', 'tip'); tip.hidden = true;
   svg.onpointermove = e => {
     const r = svg.getBoundingClientRect(), at = (e.clientX - r.left) * W / r.width;
@@ -660,46 +643,81 @@ function drawChart() {
   box.replaceChildren(svg, tip);
 }
 
+// ---- Management
+
+async function confirmed(title, text, button) { put($('confirm-title'), title); put($('confirm-text'), text); put($('confirm-ok'), button); return ask($('confirm')); }
+$('name-form').onsubmit = async e => { e.preventDefault(); if (await send(`name ${$('new-name').value.trim()}`)) show('home'); };
+$('pin-form').onsubmit = async e => { e.preventDefault(); const pin = $('new-pin').value; if (await send(`pin ${pin}`)) { localStorage.setItem('pin', pin); $('new-pin').value = ''; toast('The PIN is changed. Write it down.'); } };
+$('restart').onclick = async () => { if (await confirmed('Restart the board?', 'Both heaters stop, and wait 5 minutes before they start again.', 'Restart') && await send('restart')) toast('The board restarts now.'); };
+$('factory').onclick = async () => { if (await confirmed('Go back to the factory settings?', 'The board forgets its settings, its network and your PIN. You must do the setup and the installation check again.', 'Reset') && await send('factory_reset')) { localStorage.clear(); toast('The board restarts with factory settings.'); } };
+$('restore').onsubmit = async e => {
+  e.preventDefault();
+  const lines = (await $('restore-file').files[0].text()).split(/\r?\n/).filter(Boolean);
+  if (lines.length > 40 || !lines.every(line => /^(name|spa_heater|takeover|gas_from|gas_colder|longest_warm_up|longest_boost|heat_pump_limit|spa_litres|profiling) \S/.test(line))) { toast('This is not a copy of the settings.'); return; }
+  for (const line of lines) if (!await send(line)) return;
+  toast('The settings are in use now.');
+};
+$('firmware-form').onsubmit = async e => {
+  e.preventDefault();
+  const file = $('firmware-file').files[0];
+  if (!await confirmed('Install this firmware?', `${file.name}, ${Math.round(file.size / 1024)} KB. The board restarts when it is complete.`, 'Install')) return;
+  const bar = $('firmware-progress'), button = $('firmware-send');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    bar.hidden = false; button.disabled = true;
+    const [status, text] = await new Promise(done => {
+      const r = new XMLHttpRequest(); r.open('POST', 'api/update'); r.setRequestHeader('X-Pin', localStorage.getItem('pin') || '');
+      r.upload.onprogress = p => { bar.value = p.loaded / p.total; }; r.onload = () => done([r.status, r.responseText]); r.onerror = () => done([0, 'the connection was lost']); r.send(file);
+    });
+    bar.hidden = true; button.disabled = false;
+    if (status === 200) { toast('The firmware is installed. The board restarts now.'); return; }
+    if (status !== 403 || text.startsWith('too many')) { toast(`Not installed: ${text}.`); return; }
+    if (!await askPin()) return;
+  }
+};
+
 // ---- Page
 
-function draw() {
-  $('link-dot').className = `dot ${app.panel.alive ? 'on' : 'off'}`;
-  put($('link-text'), app.panel.alive ? (app.settings.answer ? 'Panel connected' : 'Listening') : 'No panel');
-  drawAlerts(); drawHeat(); drawHeaters(); drawSettings(); drawInstall(); drawDemo();
+function draw() { drawAlerts(); drawHome(); drawDetails(); drawSettings(); drawInstall(); drawDemo(); }
+function show(name, isBack) {
+  const page = all('main > section').find(s => s.dataset.page === name) || all('main > section')[0], isHome = page.dataset.page === 'home';
+  for (const s of all('main > section')) s.hidden = s !== page;
+  $('home-title').hidden = $('open-console').hidden = !isHome; $('page-title').hidden = $('back').hidden = isHome;
+  put($('page-name'), page.dataset.title || '');
+  if (!isBack) window.history.pushState(null, '', isHome ? '#' : `#${page.dataset.page}`);
+  if (name === 'history') drawChart();
+  if (name === 'console') refreshLog();
+  if (name === 'name-page' && app) $('new-name').value = app.name;
+  scrollTo(0, 0);
 }
-function show(name) {
-  for (const tab of all('nav button')) tab.setAttribute('aria-selected', tab.dataset.tab === name);
-  for (const page of all('main > section')) page.hidden = page.id !== name;
-  if (name === 'heat') drawChart();
-  window.history.replaceState(null, '', `#page-${name}`);
-}
-
-for (const tab of all('nav button')) tab.onclick = () => { show(tab.dataset.tab); scrollTo(0, 0); };
+onpopstate = () => show(location.hash.slice(1), true);
+$('back').onclick = () => show('home');
+$('open-console').onclick = () => show('console');
+for (const b of all('[data-open]')) b.onclick = () => show(b.dataset.open);
 for (const b of all('#session button')) b.onclick = () => send(`session ${b.dataset.value}`);
 for (const b of all('#spa-heater button')) b.onclick = () => send(`spa_heater ${b.dataset.value}`);
 for (const step of all('.step')) {
-  const d = step.dataset, by = +(d.by || 1), name = step.closest('.setting').querySelector('h3').textContent;
+  const d = step.dataset, by = +(d.by || 1), name = step.closest('.item').querySelector('.label').firstChild.textContent;
   const less = make('button', '−'), more = make('button', '+');
   less.setAttribute('aria-label', `${name}: less`); more.setAttribute('aria-label', `${name}: more`);
-  const canBeOff = !('noOff' in d) && d.key !== 'longest_boost';
-  less.onclick = () => { const v = +d.value - by; send(`${d.command} ${v < +d.min ? (canBeOff ? 0 : d.min) : v}`); };
+  less.onclick = () => { const v = +d.value - by; send(`${d.command} ${v < +d.min ? ('noOff' in d ? d.min : 0) : v}`); };
   more.onclick = () => { const v = +d.value; send(`${d.command} ${v === 0 ? (d.key === 'spa_litres' ? 1500 : d.min) : Math.min(+d.max, v + by)}`); };
   step.append(less, make('output'), more);
 }
 const flip = (element, command) => { element.onclick = () => send(`${command} ${element.getAttribute('aria-checked') === 'true' ? 0 : 1}`); };
-flip($('takeover'), 'takeover'); flip($('stress'), 'stress'); flip($('profiling'), 'profiling');
+for (const e of all('[data-setting]')) flip(e, e.dataset.setting);
+flip($('stress'), 'stress');
 for (const e of all('.switch[data-bench]')) flip(e, e.dataset.command);
 for (const e of all('select[data-command]')) e.onchange = () => send(`${e.dataset.command} ${e.value}`);
 $('reset-link').onclick = () => send('reset_link');
+$('leave-demo').onclick = $('install-link').onclick = () => send('source link');
 $('install-again').onclick = () => { for (const k in seen) delete seen[k]; localStorage.removeItem('install'); draw(); };
 $('wifi').onsubmit = async e => { e.preventDefault(); if (await send(`wifi ${$('wifi-name').value}\t${$('wifi-password').value}`)) { $('wifi-password').value = ''; toast('The board joins your network now.'); } };
-for (const story of STORIES) { const b = make('button'); b.append(make('h3', story[0]), make('span', story[1], 'quiet')); b.onclick = () => playStory(story); $('stories').append(b); }
+for (const story of STORIES) { const b = make('button', '', 'choice'); b.append(make('b', story[0]), make('small', story[1])); b.onclick = () => playStory(story); $('stories').append(b); }
 
-const first = location.hash.replace('#page-', '');
-show(['heat', 'heaters', 'settings', 'install', 'demo'].includes(first) ? first : 'heat');
+setFilter('all'); show(location.hash.slice(1), true);
 refresh(); refreshHistory();
 addEventListener('resize', drawChart);
-setInterval(refresh, 1000); setInterval(refreshHistory, 5000);
+setInterval(refresh, 1000); setInterval(refreshHistory, 5000); setInterval(refreshLog, 1000);
 </script>
 </body>
 </html>

@@ -50,10 +50,7 @@ namespace
 		case Channel::Bus:
 			for (const auto byte : payload)
 			{
-				if (const auto reply = board.OnPanelByte(byte, NowMs()))
-				{
-					Send(Channel::Bus, reply->View());
-				}
+				board.OnPanelByte(byte, NowMs(), [](std::span<const uint8_t> reply) { Send(Channel::Bus, reply); return true; });
 			}
 			break;
 		default:

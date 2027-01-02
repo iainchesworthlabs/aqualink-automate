@@ -20,22 +20,30 @@ namespace HeaterBridge
 	{
 	}
 
-	std::optional<WireBytes> VirtualBoard::OnPanelByte(uint8_t byte, uint64_t now_ms)
+	void VirtualBoard::OnPanelByte(uint8_t byte, uint64_t now_ms, const Send& send)
 	{
 		if (PanelSource::BenchPanel == m_Source)
 		{
-			return std::nullopt;
+			return;
 		}
 
 		const auto reply = m_Listener.OnByte(byte, m_App.Outputs().report, m_App.MayAnswer(), now_ms);
-		if (reply)
+		if (!reply)
+		{
+			return;
+		}
+
+		if (send(reply->View()))
 		{
 			++m_Link.replies_sent;
 			m_Link.has_answered = true;
 			m_Link.last_answer_ms = now_ms;
 			m_Listener.NoteSent(*reply, now_ms);
 		}
-		return reply;
+		else
+		{
+			++m_Link.replies_dropped;
+		}
 	}
 
 	void VirtualBoard::AskAsBenchPanel(uint64_t now_ms)
@@ -141,9 +149,9 @@ namespace HeaterBridge
 		return { m_Buffer.data(), m_App.WriteSettings(m_Buffer) };
 	}
 
-	std::string_view VirtualBoard::Messages(uint32_t after)
+	std::string_view VirtualBoard::Messages(uint32_t after, uint64_t now_ms)
 	{
-		return { m_Buffer.data(), m_Log.Write(after, m_Buffer) };
+		return { m_Buffer.data(), m_Log.Write(after, now_ms, m_Buffer) };
 	}
 
 }

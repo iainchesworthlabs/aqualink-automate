@@ -1,6 +1,6 @@
 #pragma once
 
-#include <optional>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -21,8 +21,11 @@ namespace HeaterBridge
 		// mode is what the web page shows as the kind of board.
 		VirtualBoard(PanelSource source, std::string mode, std::string address);
 
-		// One byte from the panel, over a serial port or a cable. The caller sends the reply at once.
-		std::optional<WireBytes> OnPanelByte(uint8_t byte, uint64_t now_ms);
+		// Returns false when the reply could not be sent in time.
+		using Send = std::function<bool(std::span<const uint8_t>)>;
+
+		// One byte from the panel, over a serial port or a cable. It sends the reply at once.
+		void OnPanelByte(uint8_t byte, uint64_t now_ms, const Send& send);
 
 		// Asks as the small panel, runs the rules and checks the safety. Call it about each 10 ms.
 		void Update(uint64_t now_ms);
@@ -34,7 +37,7 @@ namespace HeaterBridge
 		std::string_view State(uint64_t now_ms);
 		std::string_view History();
 		std::string_view Settings();
-		std::string_view Messages(uint32_t after);
+		std::string_view Messages(uint32_t after, uint64_t now_ms);
 
 	private:
 		void AskAsBenchPanel(uint64_t now_ms);

@@ -160,7 +160,7 @@ namespace HeaterBridge
 					queue_read.store(read + 1, std::memory_order_release);
 
 					const auto taken_us = NowUs();
-					const auto reply = listener.OnByte(received.value, shared.Report(), is_source && shared.MayAnswer(), taken_us / 1'000);
+					const auto reply = listener.OnByte(received.value, shared.Report(), is_source && shared.MayAnswer(), ToMs(taken_us));
 					if (!reply)
 					{
 						continue;

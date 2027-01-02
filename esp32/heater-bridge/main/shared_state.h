@@ -15,6 +15,9 @@ namespace HeaterBridge
 	uint64_t NowUs();
 	uint64_t NowMs();
 
+	// The same time as NowMs. Milliseconds always begin at 0 when the firmware starts, and the waiting times after a start depend on that.
+	uint64_t ToMs(uint64_t time_us);
+
 	// What the heating rules ask of the safety guard.
 	struct ContactWishes
 	{

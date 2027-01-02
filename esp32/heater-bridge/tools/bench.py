@@ -23,6 +23,7 @@ from pathlib import Path
 BUS, STATE, COMMAND, TRACE, TRACE_REQUEST, HISTORY = range(6)
 MAGIC = b"\xa5\x5a"
 PAGE = Path(__file__).resolve().parent.parent / "web" / "index.html"
+FONT = Path(__file__).resolve().parents[3] / "assets" / "web" / "vendor" / "fonts" / "hanken-3.woff2"
 
 
 def packet(channel, payload=b""):
@@ -172,6 +173,8 @@ def make_handler(bench):
                     self.reply(403, b"{}")
                 elif self.path == "/":
                     self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                elif self.path == "/font.woff2":
+                    self.reply(200, FONT.read_bytes(), "font/woff2")
                 elif self.path == "/api/state":
                     is_fresh = time.monotonic() - bench.state_at < 3
                     self.reply(200 if is_fresh else 504, bench.state)

@@ -478,14 +478,14 @@ namespace
 	{
 		static BusLog log;
 		std::array<char, 1'000> buffer{};
-		const auto read = [&](uint32_t after) { return std::string(buffer.data(), log.Write(after, buffer)); };
-		CHECK("{\"frames\":[],\"next\":0}" == read(0));
+		const auto read = [&](uint32_t after) { return std::string(buffer.data(), log.Write(after, 50, buffer)); };
+		CHECK("{\"now\":50,\"frames\":[],\"next\":0}" == read(0));
 
 		log.Add({ 0x68, 0x0C, { 1, 2 }, 2 }, false, 10);
 		log.Add({ 0x00, 0x0D, {}, 0 }, true, 11);
-		CHECK("{\"frames\":[[1,10,0,\"68 0c 01 02\",0],[2,11,1,\"00 0d\",0]],\"next\":2}" == read(0));
-		CHECK("{\"frames\":[[2,11,1,\"00 0d\",0]],\"next\":2}" == read(1));
-		CHECK("{\"frames\":[],\"next\":2}" == read(2));
+		CHECK("{\"now\":50,\"frames\":[[1,10,0,\"68 0c 01 02\",0],[2,11,1,\"00 0d\",0]],\"next\":2}" == read(0));
+		CHECK("{\"now\":50,\"frames\":[[2,11,1,\"00 0d\",0]],\"next\":2}" == read(1));
+		CHECK("{\"now\":50,\"frames\":[],\"next\":2}" == read(2));
 
 		for (int i = 0; i < 300; ++i)
 		{
@@ -521,7 +521,7 @@ namespace
 				{
 					for (const auto byte : Bytes(EncodeFrame(0x68, wants_heat)))
 					{
-						replies += board.OnPanelByte(byte, now_ms).has_value() ? 1 : 0;
+						board.OnPanelByte(byte, now_ms, [&](std::span<const uint8_t>) { ++replies; return true; });
 					}
 				}
 				board.Update(now_ms);
@@ -533,7 +533,7 @@ namespace
 		CHECK(std::string_view("ok") == board.Command("answer 1"));
 		CHECK(600 == run(5 * MINUTE, true));
 		CHECK(board.App().IsHeating());
-		CHECK(std::string_view::npos != board.Messages(0).find("68 0c 1e 1a 26 16"));
+		CHECK(std::string_view::npos != board.Messages(0, now_ms).find("68 0c 1e 1a 26 16"));
 		run(11 * SECOND, false);
 		CHECK(!board.App().IsHeating());
 		CHECK(board.State(now_ms).ends_with("}}}"));
