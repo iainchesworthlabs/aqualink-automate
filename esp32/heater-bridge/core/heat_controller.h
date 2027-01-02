@@ -43,6 +43,7 @@ namespace HeaterBridge
 		bool running{ false };
 		bool water_sensor_open{ false };
 		bool refrigerant_fault{ false };
+		bool at_set_point{ false };			// It stopped because its own set point is reached.
 	};
 
 	struct GasReading
@@ -161,6 +162,7 @@ namespace HeaterBridge
 		uint64_t m_PaceStepMs{ 0 };			// Time for the last full degree.
 		bool m_HeatPumpFailed{ false };
 		bool m_HeatPumpAtLimit{ false };
+		uint64_t m_HeatPumpRanMs{ 0 };			// The last time that it ran.
 		uint64_t m_HeatPumpNotRunningMs{ 0 };	// The last time that it did not run well.
 		bool m_BoostTooLong{ false };
 		uint64_t m_GasHeardMs;

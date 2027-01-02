@@ -63,7 +63,7 @@ namespace HeaterBridge
 	void HeatController::CheckHeatPumpHealth(const ControllerInputs& inputs, bool heat)
 	{
 		const int limit = m_Settings.heat_pump_limit * 10;
-		if (inputs.request.water_valid && (inputs.request.water >= limit))
+		if (inputs.heat_pump.at_set_point || (inputs.request.water_valid && (inputs.request.water >= limit)))
 		{
 			m_HeatPumpAtLimit = true;
 		}
@@ -78,8 +78,14 @@ namespace HeaterBridge
 			return;
 		}
 
+		// A heat pump that ran and stops gets the same time to start again.
+		if (inputs.heat_pump.running)
+		{
+			m_HeatPumpRanMs = inputs.now_ms;
+		}
 		const bool did_not_start = m_HeatPump.IsOn() && !inputs.heat_pump.running
-			&& (m_HeatPump.InStateFor(inputs.now_ms) >= HEAT_PUMP_START_LIMIT_MS);
+			&& (m_HeatPump.InStateFor(inputs.now_ms) >= HEAT_PUMP_START_LIMIT_MS)
+			&& ((inputs.now_ms - m_HeatPumpRanMs) >= HEAT_PUMP_START_LIMIT_MS);
 
 		if (!inputs.heat_pump.running || inputs.heat_pump.refrigerant_fault)
 		{

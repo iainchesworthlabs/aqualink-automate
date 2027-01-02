@@ -47,6 +47,7 @@ namespace HeaterBridge
 		reading.running = reading.responding && m_Running;
 		reading.water_sensor_open = (Fault::WaterSensorOpen == m_Fault);
 		reading.refrigerant_fault = (Fault::LowRefrigerant == m_Fault);
+		reading.at_set_point = reading.responding && !m_Running && (m_WaterIn >= m_OwnSetPoint);
 		return reading;
 	}
 

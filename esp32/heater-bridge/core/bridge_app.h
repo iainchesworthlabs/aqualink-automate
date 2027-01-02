@@ -105,7 +105,7 @@ namespace HeaterBridge
 		LinkSnapshot m_Link{};
 
 		uint64_t m_RealMs{ 0 };
-		uint32_t m_StopAfterMs{ 0 };	// From the last message of the panel to both heaters off.
+		uint32_t m_StopAfterMs{ 0 };	// From the last reply to the panel to both heaters off.
 		uint64_t m_AppMs{ 0 };
 		uint32_t m_Speed{ 1 };
 		bool m_Contact{ false };
@@ -121,6 +121,7 @@ namespace HeaterBridge
 		bool m_LastContact{ false };
 		bool m_LastGas{ false };
 		bool m_LastAlive{ false };
+		bool m_LastServed{ false };	// The requests of the panel count.
 
 		std::array<HistoryPoint, 240> m_History{};
 		std::size_t m_HistoryCount{ 0 };
