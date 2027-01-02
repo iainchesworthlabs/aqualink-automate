@@ -55,6 +55,8 @@ const BUTTONS_RETRY_MS = 5000;
 // After an update of the app, the page reloads when nobody has used it for this time.
 const RELOAD_QUIET_MS = 60000;
 const RELOAD_CHECK_MS = 1000;
+// The values that show their age.
+const TEMPERATURES = ['poolTemp', 'spaTemp', 'airTemp'];
 let lastInput = -RELOAD_QUIET_MS;
 for (const type of ['pointerdown', 'keydown', 'wheel']) {
     window.addEventListener(type, () => { lastInput = performance.now(); }, { capture: true, passive: true });
@@ -196,16 +198,16 @@ document.addEventListener('alpine:init', () => {
         // server's per-temperature `stale` flags. 600 s mirrors the server default.
         _stalenessThreshold: 600,  // seconds
 
-        // 1 s heartbeat that makes age/staleness getters live-reactive between
-        // events (staleness onset generates no WebSocket event of its own).
-        _tick: 0,
+        // The age of each temperature, { age, stale }. A timer sets it each second, because an old
+        // value causes no WebSocket event.
+        _ages: {},
         init() {
             // A device can start with the wrong time and correct it later. Then the ages
             // on the screen are wrong until the data loads again.
             const clockOffset = () => Date.now() - performance.now();
             let offset = clockOffset();
             setInterval(() => {
-                this._tick++;
+                this._updateAges();
                 const current = clockOffset();
                 if (Math.abs(current - offset) > CLOCK_JUMP_MS && Alpine.store('ws').connected) {
                     this.fetchInitial();
@@ -335,17 +337,13 @@ document.addEventListener('alpine:init', () => {
 
         _touch(field) {
             this._timestamps[field] = Date.now();
+            this._updateAges();
         },
 
         age(field) {
             const ts = this._timestamps[field];
             if (!ts) return null;
             return Math.floor((Date.now() - ts) / 1000);
-        },
-
-        isStale(field) {
-            const a = this.age(field);
-            return a !== null && a > this._stalenessThreshold;
         },
 
         // ---- Temperature freshness ---------------------------------------
@@ -358,15 +356,22 @@ document.addEventListener('alpine:init', () => {
             return this['_' + field + 'Raw'] != null;
         },
 
-        tempAgeSeconds(field) {
-            void this._tick;   // reactive dependency on the 1 s heartbeat
-            return this.age(field);
+        // The page draws again after each change, and a wall panel shows it all day. So keep only the
+        // part of each age that a person can see: full minutes, hours or days.
+        _updateAges() {
+            for (const field of TEMPERATURES) {
+                const a = this.age(field);
+                const unit = [86400, 3600, 60].find((seconds) => a >= seconds);
+                const age = a === null ? null : unit ? Math.floor(a / unit) * unit : 0;
+                const stale = a !== null && a > this._stalenessThreshold;
+                const last = this._ages[field];
+                if (!last || last.age !== age || last.stale !== stale) this._ages[field] = { age, stale };
+            }
         },
 
         tempFreshness(field) {
             if (!this.tempHas(field)) return 'none';
-            const a = this.tempAgeSeconds(field);
-            return (a !== null && a > this._stalenessThreshold) ? 'stale' : 'live';
+            return this._ages[field]?.stale ? 'stale' : 'live';
         },
 
         tempStateClass(field) {
@@ -376,11 +381,10 @@ document.addEventListener('alpine:init', () => {
 
         // Short localized age ("25m ago") for freshness captions.
         tempAgeLabel(field) {
-            const a = this.tempAgeSeconds(field);
+            const a = this._ages[field]?.age ?? null;
             const t = window.AquaI18n.t;
             if (a === null) return '';
-            if (a < 5) return t('time.just_now');
-            if (a < 60) return t('time.seconds_ago', { n: a });
+            if (a < 60) return t('time.just_now');
             if (a < 3600) return t('time.minutes_ago', { n: Math.floor(a / 60) });
             if (a < 86400) return t('time.hours_ago', { n: Math.floor(a / 3600) });
             return t('time.days_ago', { n: Math.floor(a / 86400) });
@@ -501,6 +505,7 @@ document.addEventListener('alpine:init', () => {
                     if (data.temperatures.pool?.last_updated != null) this._timestamps.poolTemp = data.temperatures.pool.last_updated * 1000;
                     if (data.temperatures.spa?.last_updated != null) this._timestamps.spaTemp = data.temperatures.spa.last_updated * 1000;
                     if (data.temperatures.air?.last_updated != null) this._timestamps.airTemp = data.temperatures.air.last_updated * 1000;
+                    this._updateAges();
                 }
 
                 // Chemistry — nested structure: { salt_ppm, orp_mv, ph,
