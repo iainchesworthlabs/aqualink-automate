@@ -169,19 +169,22 @@ def main():
 
 
 def replay(options, link, heaters):
-    """Plays a log, and compares the app with the last reply each time that the replies stayed the same for a while."""
-    settle_s = 0.4
+    """Plays a log. It stops at each change of what the heater reports, until the app shows the same."""
+    def shown(label):
+        heater = heaters()[label]
+        return heater.get("heater_running"), len(heater.get("heater_faults") or [])
+
     buffer = b""
-    asked = expected = None
-    since = time.monotonic()
-    replies = compared = 0
+    asked = last = None
+    replies = 0
     wrong = []
-    seen = set()
-    first = None
-    start = time.monotonic()
+    changes = []
+    start = first = None
     for line in options.replay.read_text(encoding="utf-8").splitlines():
         entry = json.loads(line)
-        first = entry["t"] if first is None else first
+        if first is None:
+            first = entry["t"]
+            start = time.monotonic()
         time.sleep(max(0.0, start + (entry["t"] - first) / options.speed - time.monotonic()))
         data = bytes.fromhex(entry.get("from_panel") or entry.get("to_panel") or "")
         link.to_app(data)
@@ -194,23 +197,26 @@ def replay(options, link, heaters):
             elif body[0] == JXI and body[1] == 0x0C:
                 asked = body[2]
             elif body[0] == 0x00 and body[1] == 0x0D and asked is not None:
-                # Which body the panel asks for, heating, off line, and the fault bits.
-                now = (asked & 0x03, bool(body[2] & 0x08), bool(body[2] & 0x10), body[4])
-                since = since if now == expected else time.monotonic()
-                expected, asked = now, None
                 replies += 1
-                if time.monotonic() - since >= settle_s:
-                    since = time.monotonic()
-                    compared += 1
-                    seen.add(now)
-                    shown = heaters()
-                    for label, bit in (("Pool Heat", 0x01), ("Spa Heat", 0x02)):
-                        found = shown[label].get("heater_running"), len(shown[label].get("heater_faults") or [])
-                        wanted = now[1] and bool(now[0] & bit), now[2] + now[3].bit_count()
-                        if found != wanted:
-                            wrong.append(f"{entry['t'] - first:.1f} s, {label}: app {found}, link {wanted}")
-    check("The log has replies of the heater", replies > 0, f"{replies} replies, {len(seen)} different states compared")
-    check("The app agreed with the link", compared > 0 and not wrong, f"{compared} comparisons, {len(wrong)} wrong. {'; '.join(wrong[:5])}")
+                faults = bool(body[2] & 0x10) + body[4].bit_count()
+                heats = bool(body[2] & 0x08)
+                wanted = {label: (heats and bool(asked & bit), faults) for label, bit in (("Pool Heat", 0x01), ("Spa Heat", 0x02))}
+                asked = None
+                # The app adds the heater when it hears the first request, so it misses the first reply.
+                if wanted == last or replies == 1:
+                    continue
+                last = wanted
+                changes.append(wanted)
+                paused_at = time.monotonic()
+                while (found := {label: shown(label) for label in wanted}) != wanted and time.monotonic() - paused_at < 2:
+                    time.sleep(0.02)
+                if found != wanted:
+                    wrong.append(f"{entry['t'] - first:.1f} s: app {found}, link {wanted}")
+                start += time.monotonic() - paused_at
+    different = len({str(change) for change in changes})
+    check("The log has replies of the heater", replies > 0, f"{replies} replies")
+    check("The app agreed with the link after each change", bool(changes) and not wrong,
+          f"{len(changes)} changes, {different} different states, {len(wrong)} wrong. {'; '.join(wrong[:3])}")
 
 
 def run(options, serial, app_url):

@@ -31,6 +31,8 @@ python3 tools/app_demo.py --simulate /tmp/heater-bridge/heater_bridge_simulator 
 
 This takes less than a minute, on Linux only. The app listens and sends nothing. Use `--part pages` to open both web pages and try it by hand.
 
+To check a run with the AquaLink emulator, start `bench.py` with `--log <file>`, and then play that file into the app with `app_demo.py --replay <file> --app <path>`. The app does not have to be on the PC of the emulator.
+
 ## Build and use the board
 
 Needs ESP-IDF 5.5.1 with the tools for `esp32c6`.
