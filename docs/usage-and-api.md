@@ -235,7 +235,7 @@ These routes are available when the web server is enabled.
 | Method | Path | Success | Other codes |
 |---|---|---|---|
 | GET | `/api/equipment` | `200` JSON | Full state block (temperatures, chemistry, configuration, devices, stats, version). |
-| GET | `/api/equipment/devices` | `200` JSON | Devices grouped as `auxillaries`, `heaters`, `pumps`. |
+| GET | `/api/equipment/devices` | `200` JSON | Devices grouped as `auxillaries`, `chlorinators`, `heaters`, `pumps`. A group without devices is `null`. |
 | GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`, `panel_time`, `clock_difference_minutes` (how far the clock of the panel is ahead of the server, null if not known). |
 | POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 | GET | `/api/equipment/commands/{command_id}` | `200` JSON | The result of an accepted command (see [below](#what-happened-to-an-accepted-command)). `404` (`code: "unknown_command"`) when the id is unknown. For all other methods, the server returns `405`. |
@@ -659,7 +659,7 @@ Returns the full state of the equipment:
 Notes about the fields:
 
 - `freeze_protect` is the set point of the freeze protection, and not a measured temperature. It is `null` until the OneTouch or the AqualinkTouch shows its Freeze Protect page.
-- `matter_sensors` has the [optional sensors for Matter](MATTER.md#optional-sensors) that the user selected in **Settings**.
+- `matter_sensors` has the [optional devices and sensors for Matter](MATTER.md#optional-sensors) that the user selected in **Settings**.
 - `salt_ppm` can be `0`. The server does **not** change it to null.
 - `orp_mv` and `ph` are `null` when the panel reports `0`, because there is no sensor.
 - `chlorinator` is `null` if the app did not discover a chlorinator (SWG).

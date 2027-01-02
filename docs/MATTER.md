@@ -71,8 +71,8 @@ entities start without history.
 | Heater | Thermostat, enable switch, state | Thermostat (heat and off) |
 | Solar heater | Enable switch, state | Thermostat with the pool setpoint |
 | Pool and spa setpoints | Number, and the thermostat | The thermostat |
-| Chlorinator output | Number for each body, and a switch | A **light** with a brightness for each body (see below) |
-| Chlorinator boost | Yes | Switch |
+| Chlorinator output | Number for each body, and a switch | A **light** with a brightness for each body, if you [select it](#optional-sensors) |
+| Chlorinator boost | Yes | Switch, if you [select the chlorinator](#optional-sensors) |
 | Pool, spa and air temperature | Sensor, with the time of the last value | Sensor |
 | pH, ORP, salt level | Sensor | — (Matter has no type for them) |
 | Pump speed, power and flow | Sensor | — |
@@ -84,9 +84,10 @@ entities start without history.
 | [Companion package](homeassistant-companion.md) (dashboards, automations) | Yes | No, it uses the MQTT entities |
 | MQTT broker | Necessary | Not necessary |
 
-Home Assistant shows each dimmable plug as a light. With Matter, the chlorinator output is thus a
-light in Home Assistant, and "turn off all the lights" also stops the chlorinator. To prevent this,
-do not put it in an area or a group with lights, and do not expose it to voice assistants.
+Home Assistant shows each dimmable plug as a light. If you select the chlorinator for Matter, its
+output is thus a light in Home Assistant, and "turn off all the lights" also stops the
+chlorinator. To prevent this, do not put it in an area or a group with lights, and do not expose
+it to voice assistants.
 
 The Matter column comes from the device types of the bridge, and from the rules in the
 [Matter integration](https://www.home-assistant.io/integrations/matter/) of Home Assistant
@@ -122,9 +123,9 @@ You can thus control a system that has a Serial Adapter, an AqualinkTouch, or a 
 | Light relay                             | On/Off Plug-in Unit     | on/off only                              |
 | Colour-light controller (`0xF0`–`0xF4`) | (omitted)               | the API refuses its commands, unless `--jandy-light-aux-map` links it to a relay |
 | Heater                                  | Thermostat (heat)       | water temperature, setpoint and heat/off for its body; 2–40 °C |
-| Chlorinator (SWG)                       | Dimmable Plug-in Unit   | level = pool output target; off = 0 %    |
-| Chlorinator, spa output                 | Dimmable Plug-in Unit   | pool and spa systems only; level = spa output target |
-| Chlorinator boost                       | On/Off Plug-in Unit     | starts and stops boost                   |
+| Chlorinator (SWG)                       | Dimmable Plug-in Unit   | optional, off by default; level = pool output target; off = 0 % |
+| Chlorinator, spa output                 | Dimmable Plug-in Unit   | optional, with the chlorinator; pool and spa systems only; level = spa output target |
+| Chlorinator boost                       | On/Off Plug-in Unit     | optional, with the chlorinator; starts and stops boost |
 | Spa mode                                | On/Off Plug-in Unit     | pool and spa systems only; on = spa, off = pool |
 | Pool / Spa / Air temperature            | Temperature Sensor      | read-only; last known value while the pump is off |
 | Freeze protection, pool problem, service mode, heater cooldown | Contact Sensor | optional, off by default; see [Optional sensors](#optional-sensors) |
@@ -133,6 +134,13 @@ You can thus control a system that has a Serial Adapter, an AqualinkTouch, or a 
 Devices use the names that you set in the web UI. The heat/off control operates only for
 heaters with *Pool*, *Spa* or *Solar* in the label. It requires a controller that supports
 `POST /api/equipment/heater`.
+
+The panel measures the water only while the pump runs, and the spa only in spa mode. At other times a
+thermostat shows the last temperature, not a live one. The bridge keeps it after a restart. Matter
+cannot mark it as old, so see the web UI for the time of the last measurement. The bridge and the
+panel do not use this value to control a heater. Until the panel sends a first temperature, Apple
+Home shows 0°. The separate spa temperature sensor shows only values from the app: after a restart of
+the app, it waits for a new measurement.
 
 If the controller refuses a command, the home app shows the real state again. If the app does
 not answer, the bridge shows the devices as unreachable. If a device is no longer in the
@@ -148,7 +156,7 @@ not know a previous output, it refuses the command. Set the level as an alternat
 ## Optional sensors
 
 By default, a home app gets only the equipment and the temperatures. For all other data, use the web
-UI. You can add these sensors in **Settings → Smart Home (Matter)**:
+UI. You can add the sensors below and the chlorinator in **Settings → Smart Home (Matter)**:
 
 | Sensor | Open when |
 | --- | --- |
@@ -164,6 +172,10 @@ not. Apple Home can send a notification when a contact sensor opens.
 A change in the settings can take up to one minute. The selection also applies to the separate Matter
 bridge add-on, although the card in the web UI shows "Matter disabled" there. If you clear a
 selection, the sensor goes away from the home app.
+
+The chlorinator is a control and not a sensor. It adds the output for the pool, the output for the
+spa if the system has one, and the boost switch. It is off by default, because a home app can show it
+as a light or an outlet. "Turn everything off" in that app then also stops the chlorine production.
 
 pH, ORP and salt are not available, because Matter has no type for them. The set point of the freeze
 protection is a setting and not a measured temperature, so the bridge does not send it. The web UI

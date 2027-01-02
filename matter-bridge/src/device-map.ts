@@ -6,9 +6,9 @@
  * matter.js device type + behaviours.
  *
  * The device JSON (GET /api/equipment/devices, json_data_hub.cpp) groups devices into
- * three buckets - auxillaries[], heaters[], pumps[] - and does NOT carry the raw
- * AuxillaryTypes enum on each device. We therefore derive the Matter kind from the
- * bucket plus a couple of field heuristics (generating_percentage => chlorinator).
+ * four buckets - auxillaries[], chlorinators[], heaters[], pumps[] - and does NOT carry
+ * the raw AuxillaryTypes enum on each device. The Matter kind therefore comes from the
+ * bucket.
  * GET /api/equipment/buttons does carry the type, and says which devices accept commands.
  */
 
@@ -23,7 +23,7 @@ export enum MatterKind {
   TemperatureSensor = "TemperatureSensor",
 }
 
-export type DeviceBucket = "auxillary" | "heater" | "pump";
+export type DeviceBucket = "auxillary" | "chlorinator" | "heater" | "pump";
 
 /** One device as the bridge will expose it (after flattening + mapping). */
 export interface BridgedDevice {
@@ -71,7 +71,6 @@ export interface RawDevice {
   /** The user's own name for the device, or `label` when none is set. */
   display_label?: string;
   state?: string;
-  generating_percentage?: number;
   /** Chlorinator: "Off" | "Boost". */
   boost_mode?: string;
   body_of_water?: string;
@@ -99,7 +98,7 @@ export interface EquipmentSnapshot {
   };
   configuration?: {
     bodies?: Array<{ id?: string; is_active?: boolean }> | null;
-    /** The optional sensors that the user selected in the web UI. */
+    /** The optional devices and sensors that the user selected in the web UI. */
     matter_sensors?: string[] | null;
     /** Null until the panel sends it. */
     freeze_protection_active?: boolean | null;
@@ -113,6 +112,8 @@ export interface EquipmentSnapshot {
 export interface RawDevices {
   // The API sends null, not [], for an empty bucket.
   auxillaries?: RawDevice[] | null;
+  /** Absent in an app before 0.18.0-rc.11. */
+  chlorinators?: RawDevice[] | null;
   heaters?: RawDevice[] | null;
   pumps?: RawDevice[] | null;
 }
@@ -127,20 +128,17 @@ export function stateIsOn(state: string | undefined): boolean {
   return /^(on|running|heating|enabled|generating)$/i.test(state.trim());
 }
 
-/** Derive the Matter kind for a device given its bucket and raw fields. */
-export function mapDeviceKind(bucket: DeviceBucket, raw: RawDevice): MatterKind {
-  if (bucket === "heater") {
-    return MatterKind.Thermostat;
+/** Derive the Matter kind for a device from its bucket. */
+export function mapDeviceKind(bucket: DeviceBucket): MatterKind {
+  switch (bucket) {
+    case "heater":
+      return MatterKind.Thermostat;
+    case "chlorinator":
+      return MatterKind.OnOffLevelChlorinator;
+    default:
+      // Auxiliaries (also cleaners, spillovers, sprinklers and light relays) and pumps.
+      return MatterKind.OnOffPlugInUnit;
   }
-  if (bucket === "pump") {
-    return MatterKind.OnOffPlugInUnit;
-  }
-  // auxillary bucket: a chlorinator advertises a generating percentage.
-  if (typeof raw.generating_percentage === "number") {
-    return MatterKind.OnOffLevelChlorinator;
-  }
-  // Everything else (aux/cleaner/spillover/sprinkler/light) ships as On/Off in v1.
-  return MatterKind.OnOffPlugInUnit;
 }
 
 /** Read the Celsius value of a serialised temperature; undefined when not measured. */
@@ -194,6 +192,14 @@ function poolOutputPercent(snapshot: EquipmentSnapshot): number | undefined {
   return c.pool_setpoint_percent ?? (c.spa_setpoint_percent == null ? c.setpoint_percent : undefined) ?? undefined;
 }
 
+/**
+ * True if the user selected the chlorinator. It is off by default, because a home app shows it
+ * as a light or an outlet, and "turn everything off" then also stops the chlorine production.
+ */
+export function chlorinatorSelected(snapshot: EquipmentSnapshot): boolean {
+  return snapshot.configuration?.matter_sensors?.includes("chlorinator") === true;
+}
+
 /** Map every device the bridge should expose from one equipment snapshot. */
 export function parseDevices(snapshot: EquipmentSnapshot, hidden: ReadonlySet<string> = new Set()): BridgedDevice[] {
   const devices = snapshot.devices ?? {};
@@ -206,7 +212,7 @@ export function parseDevices(snapshot: EquipmentSnapshot, hidden: ReadonlySet<st
     (Array.isArray(raws) ? raws : [])
       .filter((d) => typeof d.id === "string" && d.id.length > 0 && !hidden.has(d.id) && d.state !== "NotInstalled")
       .map((d) => {
-        const kind = mapDeviceKind(bucket, d);
+        const kind = mapDeviceKind(bucket);
         return {
           uuid: d.id as string,
           label: d.display_label?.trim() || d.label?.trim() || "Aqualink Device",
@@ -220,16 +226,15 @@ export function parseDevices(snapshot: EquipmentSnapshot, hidden: ReadonlySet<st
         };
       });
 
-  const auxillaries = mapBucket("auxillary", devices.auxillaries);
-  const chlorinators = auxillaries
-    .filter((d) => d.kind === MatterKind.OnOffLevelChlorinator)
-    .flatMap((d) => {
-      const raw = devices.auxillaries?.find((r) => r.id === d.uuid);
-      return chlorinatorExtras(d, raw?.boost_mode === "Boost", snapshot, sharedSpa !== undefined);
-    });
+  const chlorinators = !chlorinatorSelected(snapshot)
+    ? []
+    : mapBucket("chlorinator", devices.chlorinators).flatMap((d) => {
+        const raw = devices.chlorinators?.find((r) => r.id === d.uuid);
+        return [d, ...chlorinatorExtras(d, raw?.boost_mode === "Boost", snapshot, sharedSpa !== undefined)];
+      });
 
   return [
-    ...auxillaries,
+    ...mapBucket("auxillary", devices.auxillaries),
     ...chlorinators,
     ...mapBucket("heater", devices.heaters),
     ...mapBucket("pump", devices.pumps),

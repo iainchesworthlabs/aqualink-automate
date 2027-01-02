@@ -29,6 +29,7 @@ import {
   percentToLevel,
 } from "./device-map.js";
 import { CommandChannel } from "./command-channel.js";
+import { LastTemperatures } from "./last-temperatures.js";
 import { AqualinkIdentifyServer, AqualinkThermostatServer } from "./matter-servers.js";
 import { matterUniqueId, matterSerialNumber } from "./matter-ids.js";
 
@@ -76,12 +77,15 @@ export class MatterBridge {
   private readonly labels = new Map<Endpoint<any>, string>();
   private readonly handles = new Map<string, DeviceHandle>();
   private readonly tempEndpoints = new Map<string, Endpoint<any>>();
+  private readonly lastTemperatures: LastTemperatures;
   private readonly stateEndpoints = new Map<string, Endpoint<any>>();
 
   constructor(
     private readonly config: BridgeConfig,
     private readonly client: AqualinkClient,
-  ) {}
+  ) {
+    this.lastTemperatures = new LastTemperatures(config.storagePath);
+  }
 
   /** True once the node is created and serving the commissioning window. */
   get isRunning(): boolean {
@@ -185,8 +189,12 @@ export class MatterBridge {
     await setState(endpoint, { bridgedDeviceBasicInformation: patch });
   }
 
-  /** Mirror the current device list: add new devices, update known ones, retire absent ones. */
-  async syncDevices(devices: BridgedDevice[]): Promise<void> {
+  /**
+   * Mirror the current device list: add new devices, update known ones, retire absent ones.
+   * An absent device can come back, so it stays for some time. Chlorinators go immediately if
+   * the user no longer selects them.
+   */
+  async syncDevices(devices: BridgedDevice[], keepChlorinators = true): Promise<void> {
     const present = new Set(devices.map((d) => d.uuid));
 
     for (const device of devices) {
@@ -198,7 +206,6 @@ export class MatterBridge {
         await handle.apply(device);
         continue;
       }
-      // A chlorinator only looks like one once it reports an output, so a kind can change.
       if (handle) await this.removeDevice(device.uuid, handle);
       await this.addDevice(device);
     }
@@ -206,7 +213,8 @@ export class MatterBridge {
     for (const [uuid, handle] of this.handles) {
       if (present.has(uuid)) continue;
       handle.missingSince ??= Date.now();
-      if (Date.now() - handle.missingSince >= REMOVE_AFTER_MS) {
+      const deselected = !keepChlorinators && handle.device.bucket === "chlorinator";
+      if (deselected || Date.now() - handle.missingSince >= REMOVE_AFTER_MS) {
         await this.removeDevice(uuid, handle);
       } else {
         await this.setBasicInfo(handle.endpoint, false);
@@ -340,6 +348,8 @@ export class MatterBridge {
     const modeFor = (on: boolean) => (on ? Thermostat.SystemMode.Heat : Thermostat.SystemMode.Off);
     const clampSetpoint = (c: number) => Math.max(MIN_SETPOINT_C, Math.min(MAX_SETPOINT_C, c));
     const initialSetpoint = clampSetpoint(device.setpointCelsius ?? 28);
+    const initialCelsius = device.celsius ?? this.lastTemperatures.get(device.uuid);
+    if (device.celsius !== undefined) this.lastTemperatures.remember(device.uuid, device.celsius);
 
     const endpoint = new Endpoint(
       ThermostatDevice.with(BridgedDeviceBasicInformationServer, AqualinkIdentifyServer, AqualinkThermostatServer),
@@ -347,7 +357,7 @@ export class MatterBridge {
         id: MatterBridge.endpointId("heat", device.uuid),
         bridgedDeviceBasicInformation: this.bridgedBasicInfo(device),
         thermostat: {
-          localTemperature: device.celsius === undefined ? null : toCenti(device.celsius),
+          localTemperature: initialCelsius === undefined ? null : toCenti(initialCelsius),
           occupiedHeatingSetpoint: toCenti(initialSetpoint),
           // Without absolute limits matter.js applies the spec default of 7-30 °C.
           absMinHeatSetpointLimit: toCenti(MIN_SETPOINT_C),
@@ -388,6 +398,7 @@ export class MatterBridge {
 
     await this.register(endpoint, device, async (d) => {
       if (d.celsius !== undefined) {
+        this.lastTemperatures.remember(d.uuid, d.celsius);
         await setState(endpoint, { thermostat: { localTemperature: toCenti(d.celsius) } });
       }
       if (d.setpointCelsius !== undefined) await showSetpoint(setpoint.observe(clampSetpoint(d.setpointCelsius)));

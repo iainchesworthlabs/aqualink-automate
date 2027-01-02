@@ -45,7 +45,7 @@ function settingsView() {
                 { key: 'salt', label: t('settings.gauge_salt'), step: 100 }
             ];
         },
-        // The optional sensors of the Matter bridge (matter-bridge/src/device-map.ts).
+        // The optional devices and sensors of the Matter bridge (matter-bridge/src/device-map.ts).
         get matterSensorChoices() {
             const t = window.AquaI18n.t;
             return [
@@ -53,6 +53,7 @@ function settingsView() {
                 { id: 'pool_problem', label: t('settings.matter_sensor_problem'), hint: t('settings.matter_sensor_problem_hint') },
                 { id: 'service_mode', label: t('alert.service_mode'), hint: t('settings.matter_sensor_service_hint') },
                 { id: 'heater_cooldown', label: t('settings.matter_sensor_cooldown'), hint: t('settings.matter_sensor_cooldown_hint') },
+                { id: 'chlorinator', label: t('alert_device.chlorinator'), hint: t('settings.matter_chlorinator_hint') },
             ];
         },
         values,

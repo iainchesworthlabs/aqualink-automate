@@ -1,0 +1,1 @@
+**The Matter bridge can now give the chlorinator to home apps.** It has controls for its output, its spa output and boost. Before, a real chlorinator never reached the home app. It is off by default, because "turn everything off" in a home app can also stop the chlorine production. Turn it on in **Settings → Smart Home (Matter)**.
