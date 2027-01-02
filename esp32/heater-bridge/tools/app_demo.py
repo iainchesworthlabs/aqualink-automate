@@ -34,6 +34,7 @@ from board_check import Board, check, count_failed
 ROOT = Path(__file__).resolve().parents[3]
 RECORDING = ROOT / "test" / "fixtures" / "onetouch_equipment_toggle.cap"
 PARTS = ("heating", "faults", "link")
+ALERT_PARTS = {"alert-refrigerant": "refrigerant", "alert-no-start": "no_start", "alert-no-data": "no_data", "alert-silent": "refrigerant"}
 POLL_PERIOD_S = 0.25
 JXI = 0x68
 
@@ -114,9 +115,9 @@ class Panel:
             time.sleep(POLL_PERIOD_S)
 
 
-def run_all_parts():
+def run_all_parts(names):
     command = [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], "--part"]
-    parts = [subprocess.Popen([*command, part], stdout=subprocess.PIPE, text=True) for part in PARTS]
+    parts = [subprocess.Popen([*command, part], stdout=subprocess.PIPE, text=True) for part in names]
     for part in parts:
         print(part.communicate()[0], flush=True)
     return 1 if any(part.returncode for part in parts) else 0
@@ -130,12 +131,14 @@ def free_port():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--simulate", metavar="PROGRAM", help="heater_bridge_simulator")
+    parser.add_argument("--alerts", action="store_true",
+                        help="also check the alert heater_fault, which needs a version after 0.18.0-rc.10 (2 minutes)")
     parser.add_argument("--replay", metavar="LOG", type=Path, help="play this log of bench.py into the app, without a bridge")
     parser.add_argument("--speed", type=float, default=10, help="how much faster --replay plays (default: 10)")
     parser.add_argument("--log", type=Path, help="with --part: write the messages of the link to this file, as bench.py does")
     parser.add_argument("--app", metavar="PROGRAM", required=True, help="aqualink-automate")
     parser.add_argument("--recording", type=Path, default=RECORDING)
-    parser.add_argument("--part", choices=[*PARTS, "pages"], help="only this part. pages: no checks, both web pages stay open")
+    parser.add_argument("--part", choices=[*PARTS, *ALERT_PARTS, "pages"], help="only this part. pages: no checks, both web pages stay open")
     options = parser.parse_args()
     if bool(options.simulate) == bool(options.replay):
         parser.error("give either --simulate or --replay")
@@ -144,7 +147,7 @@ def main():
     if options.replay:
         options.part = "replay"
     if options.part is None:
-        sys.exit(run_all_parts())
+        sys.exit(run_all_parts([*PARTS, *(ALERT_PARTS if options.alerts else [])]))
 
     serial = socket.create_server(("127.0.0.1", 0))
     serial.settimeout(30)
@@ -345,6 +348,31 @@ def run(options, serial, app_url):
         board.send("speed 120")
         board.send("answer 1")
         expect("The bridge is back: the app shows heat", lambda: reports(spa=True, pool=False), 30)
+
+    elif options.part in ALERT_PARTS:
+        def alert():
+            with urllib.request.urlopen(f"{app_url}/api/alerts", timeout=5) as answer:
+                return next((a["detail"] for a in json.load(answer)["active"] if a["condition"] == "heater_fault"), None)
+
+        start_spa_heat()
+        check("No alert without a fault", alert() is None)
+        for command in ("spa_heater heat_pump", "takeover 0", f"heat_pump_fault {ALERT_PARTS[options.part]}"):
+            board.send(command)
+        # The app waits 30 s, and then up to 10 s for its next check.
+        raised = expect("The app raises the alert", alert, 50)
+        check("Not for a short fault", raised is not None and raised > 28)
+        check("It names the heater and the fault", "0x68" in (alert() or "") and "interlock" in (alert() or "").lower(), alert() or "")
+        if options.part == "alert-silent":
+            board.send("speed 1")
+            board.send("answer 0")
+            expect("The heater goes silent: the app removes its report", has_no_report, 45)
+            time.sleep(12)
+            check("The alert stays on", alert() is not None)
+            board.send("speed 120")
+            board.send("answer 1")
+        for command in ("heat_pump_fault none", "spa_heater automatic", "takeover 1"):
+            board.send(command)
+        expect("Repaired: the alert ends", lambda: alert() is None, 30)
 
     else:
         start_spa_heat()

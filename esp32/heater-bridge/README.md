@@ -29,7 +29,7 @@ python3 tools/bench.py --simulate /tmp/heater-bridge/heater_bridge_simulator   #
 python3 tools/app_demo.py --simulate /tmp/heater-bridge/heater_bridge_simulator --app <path of aqualink-automate>
 ```
 
-This takes less than a minute, on Linux only. The app listens and sends nothing. Use `--part pages` to open both web pages and try it by hand.
+This takes less than a minute, on Linux only. Add `--alerts` to check the heater fault alert too (2 minutes, and a version after 0.18.0-rc.10). The app listens and sends nothing. Use `--part pages` to open both web pages and try it by hand.
 
 To check a run with the AquaLink emulator, start `bench.py` with `--log <file>`, and then play that file into the app with `app_demo.py --replay <file> --app <path>`. The app does not have to be on the PC of the emulator.
 
