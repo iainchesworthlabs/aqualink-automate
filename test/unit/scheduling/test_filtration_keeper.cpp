@@ -288,6 +288,21 @@ BOOST_AUTO_TEST_CASE(TheAppSwitchedThePumpOff_ItStaysOffEvenDuringACooldown)
 	BOOST_CHECK(dispatcher->pump_commands.empty());
 }
 
+// Somebody can switch the pump on again at the panel during the cooldown. The next stop is then by the panel.
+BOOST_AUTO_TEST_CASE(AStopLongAfterACommand_IsByThePanel)
+{
+	StartPrograms();
+	RunUntil(11, 30);
+	hub->NoteFilterPumpCommandedOff(steady_now);
+	RunUntil(12, 27);
+	SetHeater(pool_heat, HeaterStatuses::Enabled);
+	RunUntil(12, 32);
+	SetPump(false);
+	Run(5s);
+	RestartPump();
+	BOOST_CHECK(Status::Running == keeper->CurrentStatus());
+}
+
 BOOST_AUTO_TEST_CASE(ServiceMode_TheAppDoesNotSwitchThePump)
 {
 	StopAtTemperature();

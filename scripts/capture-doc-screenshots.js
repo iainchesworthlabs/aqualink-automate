@@ -371,6 +371,17 @@ async function captureAnonymous(browser) {
       await page.screenshot(png('webui-schedules.png'));
     });
 
+    if (want('settings')) await shot('webui-settings-wall-panels.png', async () => {
+      // A report of an old panel, as panel/system/reporting.py sends it.
+      await page.request.post('/api/wall-panels/report', {
+        data: { id: 'a'.repeat(32), version: '0.17.2', phase: 'idle', percent: 0, problem: '', handled: '' },
+      });
+      await page.locator('.nav-link', { hasText: 'Settings' }).click();
+      const card = page.locator('#settings-wall-panels');
+      await card.getByText('Older than the app').waitFor({ timeout: 10_000 });
+      await card.screenshot(png('webui-settings-wall-panels.png'));
+    });
+
     if (want('settings')) await shot('webui-settings-language.png', async () => {
       await page.locator('.nav-link', { hasText: 'Settings' }).click();
       await page.locator('text=System Preferences').waitFor({ timeout: 10_000 });
@@ -610,11 +621,15 @@ async function capturePanel(browser) {
     wired: { present: true, cable: true, address: '192.168.1.60' }, wifi: { present: true },
     screen: { brightness: 80, minutes: 10, rotation: 0 },
   };
+  const upgrade = {
+    present: '0.18.0', previous: '0.17.2', offer: '0.18.1', looked: true, phase: 'idle', percent: 0, problem: '', returned: false, tests: false, daily: true, address: '192.168.1.60',
+  };
   const open = async (changes, hash = '') => {
     const { ctx, page } = await newPage(browser, 'http://panel.test', PANEL_SIZE);
     await page.route('**/*', (route) => {
       const name = new URL(route.request().url()).pathname;
       if (name === '/state') return route.fulfill({ json: { ...state, ...changes } });
+      if (name.startsWith('/upgrade')) return route.fulfill({ json: name === '/upgrade' ? upgrade : {} });
       if (name.startsWith('/languages/')) return route.fulfill({ path: path.join(path.dirname(html), name) });
       if (name.startsWith('/fonts/')) return route.fulfill({ path: path.join(ROOT, 'assets', 'web', 'vendor', name) });
       return route.fulfill({ path: html, contentType: 'text/html; charset=utf-8' });
@@ -688,6 +703,13 @@ async function capturePanel(browser) {
     const { ctx, page } = await open({ new: false, zone: 'Europe/London', address, version: '0.18.0' }, '#menu');
     await page.getByText('London').waitFor({ timeout: 10_000 });
     await page.screenshot({ ...png('arzopa-panel-settings.png'), fullPage: true });
+    await ctx.close();
+  });
+  await shot('arzopa-panel-upgrade.png', async () => {
+    const { ctx, page } = await open({ new: false, zone: 'Europe/London', address, version: '0.18.0', offer: '0.18.1' }, '#menu');
+    await page.locator('#version').click({ timeout: 10_000 });
+    await page.getByText('Install the new version').waitFor({ timeout: 10_000 });
+    await page.screenshot(png('arzopa-panel-upgrade.png'));
     await ctx.close();
   });
 

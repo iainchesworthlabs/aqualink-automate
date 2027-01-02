@@ -29,6 +29,7 @@ namespace AqualinkAutomate::HTTP::JSON
 		nlohmann::json je_devices;
 
 		nlohmann::json auxillaries;
+		nlohmann::json chlorinators;
 		nlohmann::json heaters;
 		nlohmann::json pumps;
 
@@ -61,6 +62,17 @@ namespace AqualinkAutomate::HTTP::JSON
 
 		LogDebug(Channel::Web, std::format("Added {} auxillary device(s) to JSON", aux_count));
 
+		for (const auto& device : data_hub->Chlorinators())
+		{
+			if (nullptr != device)
+			{
+				chlorinators.push_back(*device);
+				stamp_display_label(chlorinators);
+			}
+		}
+
+		LogDebug(Channel::Web, std::format("Added {} chlorinator device(s) to JSON", chlorinators.size()));
+
 		std::size_t heater_count{ 0 };
 		for (const auto& device : data_hub->Heaters())
 		{
@@ -88,10 +100,11 @@ namespace AqualinkAutomate::HTTP::JSON
 		LogDebug(Channel::Web, std::format("Added {} pump device(s) to JSON", pump_count));
 
 		je_devices["auxillaries"] = auxillaries;
+		je_devices["chlorinators"] = chlorinators;
 		je_devices["heaters"] = heaters;
 		je_devices["pumps"] = pumps;
 
-		LogDebug(Channel::Web, std::format("Equipment devices JSON generated with {} total devices", aux_count + heater_count + pump_count));
+		LogDebug(Channel::Web, std::format("Equipment devices JSON generated with {} total devices", aux_count + chlorinators.size() + heater_count + pump_count));
 
 		return je_devices;
 	}

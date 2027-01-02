@@ -542,6 +542,7 @@ jobs:
     env:
       HAVE_KEY: ${{ secrets.PANEL_SIGNING_KEY != '' && 'true' || 'false' }}
       NAME: aqualink-automate-panel-p156w-${{ needs.resolve-version.outputs.version }}
+      VERSION: ${{ needs.resolve-version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -581,7 +582,7 @@ jobs:
           cat <<< "$SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
           trap 'rm -f "$RUNNER_TEMP/key.pem"' EXIT
           cd "$RUNNER_TEMP/output"
-          python3 -I "$GITHUB_WORKSPACE/panel/image/make-update.py" "$RUNNER_TEMP/key.pem" "$RUNNER_TEMP/files/$NAME.upd" system=system.squashfs
+          python3 -I "$GITHUB_WORKSPACE/panel/image/make-update.py" "$RUNNER_TEMP/key.pem" "$RUNNER_TEMP/files/$NAME.upd" "version=$VERSION" board=p156w system=system.squashfs
           xz -T0 -6 --stdout card.img > "$RUNNER_TEMP/files/$NAME.img.xz"
           cp packages.txt "$RUNNER_TEMP/files/$NAME-packages.txt"
           chmod 644 "$RUNNER_TEMP/files"/*

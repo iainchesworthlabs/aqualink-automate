@@ -90,8 +90,8 @@ info:
     sends the same object when its format is `json`. If an alert is still active, the webhook
     sends it again with `"reminder": true`.
 
-    - `condition` is `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
-      `timeout_mode`, `serial_comms_loss`, `temperature_stale`, `device_lost_comms`,
+    - `condition` is `chlorinator_fault`, `chlorinator_warning`, `heater_fault`, `salt_low`,
+      `service_mode`, `timeout_mode`, `serial_comms_loss`, `temperature_stale`, `device_lost_comms`,
       `replies_paused`, `panel_clock_wrong`, or `iaqualink_stuck`.
     - `detail` is the description in English. Its text is a stable contract.
     - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
@@ -102,6 +102,12 @@ info:
     cell, low or high voltage or current, and low temperature. `chlorinator_fault` and
     `chlorinator_warning` can be active at the same time. `params.health` is the most
     important flag for the condition, and `params.health_flags` has all its flags.
+
+    `heater_fault` occurs when a heater or heat pump reports a fault on the RS-485 bus for 30
+    seconds or more. Its `params` are `{"heaters": [ { "kind": "heater"|"heat_pump", "id": <bus
+    address, example: "0x70">, "faults": [<string>] } ]}`. The fault names are the same as in the
+    HeaterReport schema. When the list changes, the server sends the alert as `raised` again. If
+    the heater stops its reports, the alert stays active.
 
     `temperature_stale` occurs when the filter pump operates, but the water temperature of the
     active body is older than `--temperature-staleness-threshold`. It does not occur when the
@@ -940,6 +946,103 @@ paths:
         '204': { description: "There is no restore to cancel" }
         '401': { description: Anonymous request }
         '403': { description: "The user does not have system.admin, or authentication is disabled" }
+
+  /api/wall-panels:
+    get:
+      tags: [Administration]
+      summary: List the wall panels and their versions
+      description: |-
+        Each wall panel reports to `/api/wall-panels/report`. The list is in memory, and a panel that
+        does not report for 24 hours leaves it. Requires `system.admin`.
+      operationId: wallPanelsList
+      responses:
+        '200':
+          description: The wall panels
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [software_version, panels]
+                properties:
+                  software_version: { type: string, example: 0.18.0, description: "The version of this application, which an upgrade installs" }
+                  panels:
+                    type: array
+                    items: { $ref: '#/components/schemas/WallPanel' }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+    post:
+      tags: [Administration]
+      summary: Ask a wall panel to install the version of this application
+      description: |-
+        The panel gets the request in the answer to its next report, in less than one minute. It gets
+        the signed file from GitHub, and refuses a version that is not newer than its own. A request that
+        the panel does not get in 10 minutes ends. Requires `system.admin`.
+      operationId: wallPanelsUpgrade
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: "The `id` of the panel in the list" }
+      responses:
+        '202':
+          description: The request waits for the panel
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { type: string, example: 0.18.0 }
+        '400': { description: The `id` is missing }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+        '404': { description: No panel with this id reported (`wall_panel_not_found`) }
+        '409': { description: The panel does not report at this time (`wall_panel_offline`) }
+
+  /api/wall-panels/report:
+    post:
+      tags: [Administration]
+      summary: Report the version of a wall panel
+      description: |-
+        For the software of a wall panel, which calls it two times a minute, and more often during an
+        upgrade. Requires `equipment.view`.
+      operationId: wallPanelsReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, version, phase, percent, problem, handled]
+              properties:
+                id: { type: string, pattern: '^[0-9a-f]{32}$', description: "A random number that the panel keeps" }
+                version: { type: string, maxLength: 64, example: 0.18.0-rc.10 }
+                phase: { $ref: '#/components/schemas/WallPanelPhase' }
+                percent: { type: integer, minimum: 0, maximum: 100 }
+                problem: { type: string, maxLength: 64, description: "Why the last upgrade failed, or an empty text" }
+                handled: { type: string, pattern: '^[0-9]*$', description: "The last `request` that the panel got, or an empty text" }
+      responses:
+        '200':
+          description: The application keeps the report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  upgrade:
+                    type: object
+                    nullable: true
+                    description: "The upgrade that a person asked for, or null"
+                    properties:
+                      request: { type: string, example: '1798848000000' }
+                      version: { type: string, example: 0.18.0 }
+        '400': { description: A value is missing or incorrect }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but without equipment.view }
+        '429': { description: 16 panels report already (`too_many_wall_panels`) }
 
   /api/panel-features:
     get:
@@ -2473,9 +2576,9 @@ paths:
         - `tracy`: a boolean that turns the Tracy profiler on or off immediately, or null. If it is
           null, the `--tracy` option decides. While Tracy is on, other devices on the network can
           connect to it without a password and can read data of the app.
-        - `matter_sensors`: the optional sensors that the Matter bridge gives to home apps, as an
-          array of `freeze_protection`, `pool_problem`, `service_mode` and `heater_cooldown`. The
-          default is an empty array
+        - `matter_sensors`: the optional devices and sensors that the Matter bridge gives to home
+          apps, as an array of `freeze_protection`, `pool_problem`, `service_mode`,
+          `heater_cooldown` and `chlorinator`. The default is an empty array
         - `energy`: the electricity rates and the rated watts of each device (the keys are the
           same as in `GET /api/energy`).
 
@@ -4251,6 +4354,23 @@ components:
         remote_serial_port: { type: string, description: 'For `network`: host and port', example: '192.168.1.50:8899' }
         transport: { type: string, enum: [rfc2217, raw], default: rfc2217, description: For `network` }
 
+    WallPanelPhase:
+      type: string
+      enum: [idle, looking, loading, checking, restarting]
+      description: What the panel does for an upgrade
+    WallPanel:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string, description: "The name from the approval of the panel. Empty if the login is off." }
+        peer_ip: { type: string, example: 192.168.1.60 }
+        version: { type: string, example: 0.18.0-rc.10 }
+        phase: { $ref: '#/components/schemas/WallPanelPhase' }
+        percent: { type: integer, minimum: 0, maximum: 100 }
+        problem: { type: string, example: no_answer, description: "Why the last upgrade failed. Empty if it did not." }
+        online: { type: boolean, description: "The panel reported in the last 150 seconds" }
+        seen_seconds_ago: { type: integer }
+        upgrade_waits: { type: boolean, description: "The panel did not get the request for an upgrade yet" }
     PanelFeature:
       type: object
       properties:
@@ -5030,6 +5150,12 @@ components:
           items:
             $ref: '#/components/schemas/Device'
           description: Auxiliary devices
+        chlorinators:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/Device'
+          description: Chlorinators. It is null if there is none.
         heaters:
           type: array
           items:
@@ -5267,11 +5393,11 @@ components:
             matter_sensors:
               type: array
               description: |-
-                The optional sensors that the user selected for the Matter bridge. To change them, use
+                The optional devices and sensors that the user selected for the Matter bridge. To change them, use
                 `PUT /api/preferences`.
               items:
                 type: string
-                enum: [freeze_protection, pool_problem, service_mode, heater_cooldown]
+                enum: [freeze_protection, pool_problem, service_mode, heater_cooldown, chlorinator]
               example: [freeze_protection]
             freeze_protection_active:
               type: boolean
@@ -5327,6 +5453,12 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Device'
+            chlorinators:
+              type: array
+              nullable: true
+              items:
+                $ref: '#/components/schemas/Device'
+              description: Chlorinators. It is null if there is none.
             heaters:
               type: array
               items:

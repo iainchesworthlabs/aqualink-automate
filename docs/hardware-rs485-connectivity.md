@@ -162,6 +162,8 @@ In both cases, the app cancels the commands that wait, does not accept new ones,
 
 On a network link, the app also does not answer a message that reached it too late. The bus is almost never silent, so a silence that the bus cannot explain shows that the link held the data back. This is a silence of 28 ms or more in the middle of a message, before a reply, or after a reply. After a message without a reply, it is a silence that is 28 ms longer than usual for that address. The panel polls again, and a command that waits goes out at that time. The log shows `the serial link held it back`. There is one exception: when the panel asks the app for a number, for example a chlorinator level, the app always answers, because the panel takes a missing number as 0. The app cannot see a delay of its own reply on the way to the panel.
 
+On each link, the app also does not send a reply that is ready more than 20 ms after the message arrived. This occurs if the computer stops the app for a moment, for example if it is a virtual machine on a busy host. The log shows `No reply to a message, because the reply was ready only after 23 ms`. The same exception applies to a number that the panel asks for.
+
 On a network link, the app also sends fewer messages. It reads each value from the Serial Adapter one time after it starts. While an iAqualink (a real one, or the one that the app emulates) reports the pool status, the app then sends no more routine Serial Adapter queries, because a late query is the message that is most likely to count as a button. Commands do not change. The effects are:
 
 - The app sees a change of the temperatures and set points at the panel in approximately 20 seconds, and not in a few seconds. It sees a change of the equipment immediately, because each poll to the Serial Adapter shows the equipment lights.
@@ -181,7 +183,7 @@ A network serial link can deliver a reply late, and the app holds back the repli
 The app must answer a message of the panel in a few milliseconds. If the work on one message takes more than 2 ms, the log shows a warning such as `Slow message processing: took 23.00 ms, with 0.40 ms of processor time (JandyMessage_Probe)`. Compare the two times:
 
 - **Little processor time:** the app waited, because the computer did other work or stopped the app. Look for other programs, backups, or a busy host if the app runs in a virtual machine.
-- **Almost the same time:** the app itself was slow. Report it, with the message type at the end of the line.
+- **Almost the same time:** the app itself was slow, or a virtual machine was stopped by its host. A virtual machine often cannot see that stop, and counts it as processor time. If such lines come at different messages, look at the host first. If they come at one type of message, report them.
 
 Windows does not measure the processor time of one message, so the warning does not show it there.
 

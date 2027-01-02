@@ -1,9 +1,9 @@
 #!/usr/bin/python3
-"""Ask for a touch at four marks and print the matrix that maps the touch controller to the screen.
+"""Ask for a touch at six marks and write the matrix that maps the touch controller to the screen.
 
 usage: calibrate.py <file for the matrix>
 
-The marks are drawn straight on the frame buffer. Without a touch in time, the program writes nothing.
+The marks are drawn straight on the frame buffer. Without clear touches that fit together, the program writes nothing.
 """
 import re
 import select
@@ -13,8 +13,15 @@ import time
 import evdev
 from evdev import ecodes
 
+from fingers import matrix, miss
+
 WAIT = 45
 SIZE = 60
+SHORT = 0.08  # Seconds. A usual tap is longer.
+LIMIT = 35  # Pixels. Careful touches are not more than 20 pixels beside the mark.
+ATTEMPTS = 3
+CORNERS = [(0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9)]
+CHECKS = [(0.5, 0.5), (0.7, 0.3)]  # These do not change the calibration. They show if it is correct.
 
 
 def screen():
@@ -50,53 +57,37 @@ def touch_device():
     return None
 
 
-def read_touch(device, last):
-    """Return the middle position of one touch, after the finger goes up, or None.
+def read_touch(device, places):
+    """Return the middle position of one clear touch, after the finger goes up, or None.
 
-    The device reports a value only when it changes, so last keeps the position between touches.
+    The device reports a value only when it changes, so places keeps the position of each finger between touches.
     """
-    end, points, down = time.monotonic() + WAIT, [], False
+    end, slot, down, points, clear, begin = time.monotonic() + WAIT, device.absinfo(ecodes.ABS_MT_SLOT).value, set(), [], True, 0
     while time.monotonic() < end:
         if not select.select([device], [], [], 0.5)[0]:
             continue
         for event in device.read():
-            if event.type == ecodes.EV_ABS and event.code == ecodes.ABS_MT_POSITION_X:
-                last["x"] = event.value
+            place = places.setdefault(slot, {})
+            if event.type == ecodes.EV_ABS and event.code == ecodes.ABS_MT_SLOT:
+                slot = event.value
+            elif event.type == ecodes.EV_ABS and event.code == ecodes.ABS_MT_POSITION_X:
+                place["x"] = event.value
             elif event.type == ecodes.EV_ABS and event.code == ecodes.ABS_MT_POSITION_Y:
-                last["y"] = event.value
+                place["y"] = event.value
             elif event.type == ecodes.EV_ABS and event.code == ecodes.ABS_MT_TRACKING_ID:
-                down = event.value >= 0
+                if not down:
+                    points, clear, begin = [], True, event.timestamp()
+                (down.add if event.value >= 0 else down.discard)(slot)
             elif event.type == ecodes.EV_SYN and event.code == ecodes.SYN_REPORT:
-                if down and len(last) == 2:
-                    points.append((last["x"], last["y"]))
-                elif not down and points:
-                    return tuple(sorted(values)[len(points) // 2] for values in zip(*points))
+                clear = clear and len(down) < 2
+                points += [(places[finger]["x"], places[finger]["y"]) for finger in down if len(places.get(finger, {})) == 2]
+                if not down and points:
+                    # A false touch is short, or comes together with the finger.
+                    if clear and event.timestamp() - begin >= SHORT:
+                        return tuple(sorted(values)[len(points) // 2] for values in zip(*points))
+                    print("not a clear touch: %d ms, one finger %s" % ((event.timestamp() - begin) * 1000, clear), flush=True)
+                    points = []
     return None
-
-
-def solve(rows, wanted):
-    """Least squares for wanted = a * x + b * y + c."""
-    table = [[sum(r[i] * r[j] for r in rows) for j in range(3)] + [sum(r[i] * w for r, w in zip(rows, wanted))]
-             for i in range(3)]
-    for i in range(3):
-        best = max(range(i, 3), key=lambda r: abs(table[r][i]))
-        table[i], table[best] = table[best], table[i]
-        if abs(table[i][i]) < 1e-9:
-            raise ValueError("the four touches are not at four places")
-        for r in range(3):
-            if r != i:
-                factor = table[r][i] / table[i][i]
-                table[r] = [a - factor * b for a, b in zip(table[r], table[i])]
-    return [table[i][3] / table[i][i] for i in range(3)]
-
-
-def matrix(raw, targets, size):
-    """raw and size are in units of the controller, targets are parts of the screen (0 to 1)."""
-    rows = [(x / size[0], y / size[1], 1.0) for x, y in raw]
-    result = [solve(rows, [t[axis] for t in targets]) for axis in (0, 1)]
-    error = max(abs(sum(a * b for a, b in zip(result[axis], row)) - target[axis])
-                for row, target in zip(rows, targets) for axis in (0, 1))
-    return result[0] + result[1], error
 
 
 def main(output):
@@ -108,34 +99,35 @@ def main(output):
     size = axes[ecodes.ABS_MT_POSITION_X].max, axes[ecodes.ABS_MT_POSITION_Y].max
     print("touch device %s, range %s" % (device.name, size), flush=True)
     width, height, stride = screen()
-    targets = [(0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9)]
-    last = {}
-    for attempt in (1, 2):
+    places, lines = {}, ["Touch the middle of the white cross with one finger."]
+    for attempt in range(1, ATTEMPTS + 1):
         raw = []
-        for number, target in enumerate(targets, 1):
-            say(["Touch the middle of the white cross.", "Mark %d of 4" % number])
+        for number, target in enumerate(CORNERS + CHECKS, 1):
+            say(lines + ["Mark %d of %d" % (number, len(CORNERS + CHECKS))])
             place = round(target[0] * width), round(target[1] * height)
             mark(place, b"\xff\xff\xff\xff", stride)
-            point = read_touch(device, last)
+            point = read_touch(device, places)
             mark(place, b"\x00\x00\x00\xff", stride)
             print("mark %d at %s: controller %s" % (number, target, point), flush=True)
             if not point:
-                say(["No touch was seen. The dashboard starts now."])
+                say(["No clear touch was seen. The dashboard starts now."])
                 return
             raw.append(point)
             time.sleep(0.4)
         try:
-            values, error = matrix(raw, targets, size)
+            values = matrix(raw[:len(CORNERS)], CORNERS, size)
+            distance = miss(values, raw, CORNERS + CHECKS, size, (width, height))
         except ValueError as problem:
-            values, error = None, 1.0
+            values, distance = None, 9999
             print(problem, flush=True)
-        print("attempt %d: matrix %s, largest error %.3f" % (attempt, values, error), flush=True)
-        if error < 0.05:
+        print("attempt %d: matrix %s, largest distance %d pixels" % (attempt, values, distance), flush=True)
+        if distance <= LIMIT:
             with open(output, "w") as file:
                 file.write(" ".join("%.6f" % value for value in values))
             say(["Touch is ready. The dashboard starts now."])
             return
-    say(["The touches did not fit. The dashboard starts now."])
+        lines = ["The touches did not fit together. Please do it again.", "Touch the middle of the white cross with one finger."]
+    say(["The touches did not fit together. The dashboard starts now."])
 
 
 if __name__ == "__main__":

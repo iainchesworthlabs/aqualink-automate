@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make a signed update file for the panel.
 
-usage: python -I make-update.py <private key .pem> <output> system=<image> | run=<script> [...]
+usage: python -I make-update.py <private key .pem> <output> [version=<version>] [board=<name>] system=<image> | run=<script> [...]
 """
 import hashlib
 import json
@@ -12,14 +12,17 @@ import tempfile
 
 
 def main(key, output, parts):
-    listed, data = [], []
+    listed, data, about = [], [], {}
     for part in parts:
         name, path = part.split("=", 1)
+        if name in ("version", "board"):  # The signature covers these too.
+            about[name] = path
+            continue
         with open(path, "rb") as file:
             data.append(file.read())
         listed.append({"name": name, "size": len(data[-1]), "sha256": hashlib.sha256(data[-1]).hexdigest(),
                        "timeout": 1200})
-    text = json.dumps({"parts": listed}).encode()
+    text = json.dumps(dict(about, parts=listed)).encode()
     with tempfile.NamedTemporaryFile() as file:
         file.write(text)
         file.flush()

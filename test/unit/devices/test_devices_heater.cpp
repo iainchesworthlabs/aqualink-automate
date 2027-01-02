@@ -252,6 +252,8 @@ BOOST_AUTO_TEST_CASE(Report_GoesToTheEntriesTheHeaterServes)
 	BOOST_CHECK_EQUAL(nlohmann::json(*pool).at("heater_running").get<bool>(), true);
 
 	HeaterDevice pump(IdOf(HEAT_PUMP), Harness.HubLocatorRef());
+	BOOST_CHECK(pump.IsHeatPump());
+	BOOST_CHECK(!gas.IsHeatPump());
 	Request(HEAT_PUMP);
 	Reply(0x00, 0x00);
 	BOOST_CHECK_EQUAL(faults_of(heat_pump), "[]");

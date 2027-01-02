@@ -62,7 +62,7 @@ BOOST_AUTO_TEST_CASE(ApplyJson_MatterSensors_OffByDefaultAndOnlyKnownNames)
 
 	BOOST_CHECK_EQUAL(nlohmann::json::array(), service.ToJson()["matter_sensors"]);
 
-	const auto sensors = nlohmann::json::parse(R"(["freeze_protection","pool_problem"])");
+	const auto sensors = nlohmann::json::parse(R"(["freeze_protection","pool_problem","chlorinator"])");
 	BOOST_REQUIRE_MESSAGE(service.ApplyJson({ { "matter_sensors", sensors } }, error), error);
 	BOOST_CHECK_EQUAL(sensors, service.ToJson()["matter_sensors"]);
 

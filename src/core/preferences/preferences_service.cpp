@@ -265,8 +265,8 @@ namespace AqualinkAutomate::Preferences
 			return true;
 		}
 
-		// The optional sensors of the Matter bridge (matter-bridge/src/device-map.ts).
-		constexpr std::array<std::string_view, 4> MATTER_SENSORS{ "freeze_protection", "pool_problem", "service_mode", "heater_cooldown" };
+		// The optional devices and sensors of the Matter bridge (matter-bridge/src/device-map.ts).
+		constexpr std::array<std::string_view, 5> MATTER_SENSORS{ "freeze_protection", "pool_problem", "service_mode", "heater_cooldown", "chlorinator" };
 
 		bool ValidateMatterSensors(const nlohmann::json& json, std::vector<std::string>& matter_sensors, std::string& error, std::string& error_code)
 		{
@@ -281,7 +281,7 @@ namespace AqualinkAutomate::Preferences
 			};
 			if (!sensors.is_array() || !std::ranges::all_of(sensors, is_known))
 			{
-				error = "matter_sensors must be an array of freeze_protection, pool_problem, service_mode or heater_cooldown";
+				error = "matter_sensors must be an array of freeze_protection, pool_problem, service_mode, heater_cooldown or chlorinator";
 				error_code = "invalid_matter_sensors";
 				return false;
 			}

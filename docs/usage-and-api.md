@@ -235,7 +235,7 @@ These routes are available when the web server is enabled.
 | Method | Path | Success | Other codes |
 |---|---|---|---|
 | GET | `/api/equipment` | `200` JSON | Full state block (temperatures, chemistry, configuration, devices, stats, version). |
-| GET | `/api/equipment/devices` | `200` JSON | Devices grouped as `auxillaries`, `heaters`, `pumps`. |
+| GET | `/api/equipment/devices` | `200` JSON | Devices grouped as `auxillaries`, `chlorinators`, `heaters`, `pumps`. A group without devices is `null`. |
 | GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`, `panel_time`, `clock_difference_minutes` (how far the clock of the panel is ahead of the server, null if not known). |
 | POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 | GET | `/api/equipment/commands/{command_id}` | `200` JSON | The result of an accepted command (see [below](#what-happened-to-an-accepted-command)). `404` (`code: "unknown_command"`) when the id is unknown. For all other methods, the server returns `405`. |
@@ -351,13 +351,18 @@ the program of the pump, unless you marked it as a filtration run.
 The app does not start the run, and it obeys a person:
 
 - If you switch the pump off in the app, it stays off until the next run.
+- If you switch the pump off at a OneTouch or in the iAqualink app while a heater cools down, it also
+  stays off. The panel answers with "Pump will remain on during heater cool down.", and the app reads
+  this message.
+- If you switch the spa off, the run continues. The panel first cools the heater, and then goes back
+  to the pool.
 - If the pump stops and there is no cause from a heater, the app thinks that a person did it.
   The pump stays off until the next run.
 - In Service or Timeout mode, the app does not switch the pump.
 
-> **CAUTION:** If you switch the pump off at the panel while a heater cools down, the app cannot
-> see the difference, and it can switch the pump on again. Use the app to switch it off. Before
-> you do work on the pump, set the panel to Service mode and disconnect the power.
+> **CAUTION:** If the panel sends no such message, the app cannot see that a person switched the
+> pump off during a cooldown, and it can switch the pump on again. Use this app to switch it off.
+> Before you do work on the pump, set the panel to Service mode and disconnect the power.
 
 If you change the program at the panel, read the programs again on the Schedules page, and set the
 mark again.
@@ -519,6 +524,14 @@ These routes are the administrator's side of `/api/auth/pairing`. In the web UI,
 | GET | `/api/pairing` | `system.admin` | The panels that wait: `{requests:[{code, peer_ip, expires_in}]}`. |
 | POST | `/api/pairing` | `system.admin` | Decide about one panel: `{code, approve, label, target_group}`. `label` and `target_group` are necessary only for an approval. The panel gets the entitlements of the group, and follows later changes to it. `400` if a field is incorrect, or if the group does not exist, does not have `equipment.view`, or has `system.admin`. `404` if no panel waits with this code. |
 
+These routes show the versions of the wall panels, and upgrade a panel. The app never connects to a panel: the panel reports, and gets the request in the answer. In the web UI, use the card **Wall panels** in Settings. See [Upgrade from Aqualink Automate](photo-frame-panel.md#upgrade-from-aqualink-automate).
+
+| Method | Path | Entitlement | Behaviour |
+|---|---|---|---|
+| GET | `/api/wall-panels` | `system.admin` | `{software_version, panels:[{id, name, peer_ip, version, phase, percent, problem, online, seen_seconds_ago, upgrade_waits}]}`. |
+| POST | `/api/wall-panels` | `system.admin` | Ask the panel `{id}` to install the version of the app. `202` with `{version}`. `404` if the panel is not in the list, `409` if it does not report at this time. |
+| POST | `/api/wall-panels/report` | `equipment.view` | For the software of a panel: `{id, version, phase, percent, problem, handled}`. `200` with `{upgrade}`, which is null or `{request, version}`. |
+
 ### Backup and restore
 
 These routes do the same as the [backup and restore options](configuration.md#backup-and-restore-options). That section gives the contents of a backup. In the web UI, use the Backup tab of the Administration view.
@@ -646,7 +659,7 @@ Returns the full state of the equipment:
 Notes about the fields:
 
 - `freeze_protect` is the set point of the freeze protection, and not a measured temperature. It is `null` until the OneTouch or the AqualinkTouch shows its Freeze Protect page.
-- `matter_sensors` has the [optional sensors for Matter](MATTER.md#optional-sensors) that the user selected in **Settings**.
+- `matter_sensors` has the [optional devices and sensors for Matter](MATTER.md#optional-sensors) that the user selected in **Settings**.
 - `salt_ppm` can be `0`. The server does **not** change it to null.
 - `orp_mv` and `ph` are `null` when the panel reports `0`, because there is no sensor.
 - `chlorinator` is `null` if the app did not discover a chlorinator (SWG).
@@ -781,7 +794,7 @@ During a cooldown:
 
 If the panel does not finish in 15 minutes, the command is `Unconfirmed`, and you can send it again.
 
-In a recording of an RS-8 Combo REV T, the filter pump stayed on for 9 min 49 s after the command, and spa mode went off at once. During that time the panel sent no message that names a cooldown. The app thus cannot see a cooldown that starts with a command from another controller, unless the panel shows the pump as changing. The same panel makes the filter pump light flash in the Serial Adapter poll during a cooldown (seen on 2026-12-27). The `***` on the OneTouch is an assumption: no recording shows it during a cooldown yet.
+In a recording of an RS-8 Combo REV T, the filter pump stayed on for 9 min 49 s after the command, and spa mode went off at once. During that time the panel sent no message that names a cooldown. The app thus cannot see a cooldown that starts with a command from another controller, unless the panel shows the pump as changing. The same panel makes the filter pump light flash in the Serial Adapter poll during a cooldown (seen on 2026-12-27). The training emulator of the manufacturer (RS-8 Combo, T.0.1) shows `***` on the OneTouch.
 
 #### What the panel does by itself
 
@@ -1139,7 +1152,7 @@ Each frame is a JSON object with two fields:
 - `LightUpdate` — the brightness or the pattern of a light changed, or is no longer known
 - `ButtonStateChange`
 - `SystemStatusChange`
-- `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
+- `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `heater_fault` (a heater or heat pump on the RS-485 bus reports a fault; `params.heaters` lists each one as `{ "kind", "id", "faults" }`), `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
 - `CommandOutcome` — the final result of an accepted command
 
 `/ws/equipment` sends a `SystemStateUpdate` with the current state when a client connects, and when one of these changes: the pool configuration (during start-up, when the panel gives its model), the mode of the controller (Normal, Service, or Timeout), the freeze protection, or a OneTouch button:

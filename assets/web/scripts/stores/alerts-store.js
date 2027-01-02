@@ -11,6 +11,7 @@
 const ALERT_LABEL_KEYS = {
     chlorinator_fault: 'alert.chlorinator_fault',
     chlorinator_warning: 'alert.chlorinator_warning',
+    heater_fault: 'alert.heater_fault',
     salt_low: 'alert.salt_low',
     service_mode: 'alert.service_mode',
     timeout_mode: 'alert.timeout_mode',
@@ -22,10 +23,11 @@ const ALERT_LABEL_KEYS = {
     iaqualink_stuck: 'alert.iaqualink_stuck',
 };
 
-// Catalog keys for the device kinds that device_lost_comms can name.
+// Catalog keys for the device kinds that device_lost_comms and heater_fault can name.
 const ALERT_DEVICE_KEYS = {
     chlorinator: 'alert_device.chlorinator',
     heater: 'alert_device.heater',
+    heat_pump: 'alert_device.heat_pump',
     chemistry_controller: 'alert_device.chemistry_controller',
     light: 'alert_device.light',
     pump: 'alert_device.pump',
@@ -65,11 +67,18 @@ document.addEventListener('alpine:init', () => {
                 // device_lost_comms lists the silent devices as { kind, id }; map
                 // each kind to its translated name and keep the bus address, which
                 // tells two devices of the same kind apart.
+                const deviceName = (device) => {
+                    const dk = ALERT_DEVICE_KEYS[device.kind];
+                    return `${dk ? api.t(dk) : device.kind} (${device.id})`;
+                };
                 if (Array.isArray(params.devices)) {
-                    params.devices = params.devices.map((device) => {
-                        const dk = ALERT_DEVICE_KEYS[device.kind];
-                        return `${dk ? api.t(dk) : device.kind} (${device.id})`;
-                    }).join(', ');
+                    params.devices = params.devices.map(deviceName).join(', ');
+                }
+                // heater_fault lists the heaters as { kind, id, faults }.
+                if (Array.isArray(params.heaters)) {
+                    params.heaters = params.heaters
+                        .map((heater) => `${deviceName(heater)}: ${window.AquaUI.heaterFaultsLabel(heater.faults)}`)
+                        .join('; ');
                 }
                 return api.t(key, params);
             }

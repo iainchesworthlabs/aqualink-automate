@@ -67,13 +67,19 @@ An upgrade replaces only a system. It does not change the boot loader or the par
 
 ## Upgrade
 
-The card holds two systems. The panel accepts a signed upgrade on port 8081:
+The card holds two systems. `system/upgrade.py` looks for a new version on GitHub, and installs it when a person selects that on the setup page. It gives the file to `system/update.py`, which also accepts a signed upgrade from the network on port 8081. A browser gets a page there to select a file. `system/reporting.py` tells Aqualink Automate the version of the panel two times a minute (`POST /api/wall-panels/report`). When an administrator asks for an upgrade there, the answer has the version, and `upgrade.py` installs it if it is newer:
 
 ```bash
 curl -T upgrade.upd http://<panel>:8081/
 ```
 
 The upgrade goes to the system that is not in use, and the panel starts it as a trial. The panel keeps it after the dashboard was visible for about 75 seconds with a network connection. After two starts without success, the old system comes back.
+
+- The signature covers the checksum, the version and the board (`make-update.py version=… board=…`). The panel refuses a file for a different board, and a file with a version that is not the selected one.
+- `system/slots.py` writes the first bytes of a system last, after it examined the rest. So a system that is not complete cannot start.
+- `initramfs/init` of the running system counts the starts in `starts.txt` on the log partition, and `system/start` removes this file when a page was visible for about 45 seconds. After three starts without success, the other system starts. This does not need a network.
+- "Go back" on the setup page starts the other system as a trial, in the same way as an upgrade.
+- An upgrade never changes the boot loader and the first kernel (partitions `uboot`, `trust` and `boot`), because there is only one of each. To change them, write the card again.
 
 ## Touch firmware
 

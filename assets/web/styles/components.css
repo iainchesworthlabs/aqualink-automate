@@ -1127,6 +1127,9 @@ html.dark .gauge-card {
     min-height: 1.2rem;
 }
 
+/* The fault that a heater reports, above the heater rows. */
+.heater-fault { margin-bottom: 0.5rem; font: 600 13px/1.4 var(--font-ui); color: var(--bad); overflow-wrap: anywhere; }
+
 /* Heater row */
 .heater-rows {
     display: flex;
@@ -3643,5 +3646,5 @@ a.simple-link { margin-inline-start: auto; }
 
 /* Panel features card (Settings): the selection beside its text */
 .panel-feature-select { width: auto; flex: none; }
-#settings-panel-features .settings-toggle-row { cursor: default; margin: 4px 0 10px; }
-@media (max-width: 600px) { #settings-panel-features div.settings-toggle-row { flex-direction: column; align-items: stretch; } }
+#settings-panel-features .settings-toggle-row, #settings-wall-panels .settings-toggle-row { cursor: default; margin: 4px 0 10px; }
+@media (max-width: 600px) { :is(#settings-panel-features, #settings-wall-panels) div.settings-toggle-row { flex-direction: column; align-items: stretch; } }
