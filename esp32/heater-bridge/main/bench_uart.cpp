@@ -100,13 +100,12 @@ namespace HeaterBridge
 					continue;
 				}
 
-				// The bus loop clears its counters on a reset. Follow it.
-				if (shared.Link().replies_sent < resets_seen)
+				if (const uint32_t resets = shared.LinkResets; resets_seen != resets)
 				{
+					resets_seen = resets;
 					wire_times = {};
 					no_reply = 0;
 				}
-				resets_seen = shared.Link().replies_sent;
 
 				WireBytes request;
 				{
@@ -118,6 +117,8 @@ namespace HeaterBridge
 					request = EncodeFrame(JxiDevice::ADDRESS, app->Bench().Request());
 				}
 
+				// The board may start to answer while this request is on its way.
+				const bool expects_reply = shared.MayAnswer();
 				const auto started_us = NowUs();
 				uart_flush_input(BENCH_PORT);
 				reply_has_started = false;
@@ -145,7 +146,7 @@ namespace HeaterBridge
 					LockedApp app;
 					app->Bench().OnReply(decoder.Frame(), app->AppMs());
 				}
-				else if (shared.MayAnswer())
+				else if (expects_reply)
 				{
 					++no_reply;
 				}
