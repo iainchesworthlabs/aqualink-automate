@@ -5,12 +5,14 @@ import { test, expect, type Page } from '@playwright/test';
  * panel/system/reporting.py sends.
  */
 
+// A build without a version tag, as in a pull request, has the version 0.0.0-dev. The panel must be older than that.
+const OLD_VERSION = '0.0.0-beta.1';
 const ID = '0123456789abcdef0123456789abcdef';
 const card = (page: Page) => page.locator('#settings-wall-panels');
 
 const report = async (page: Page, values: object = {}) => {
   const answer = await page.request.post('/api/wall-panels/report', {
-    data: { id: ID, version: '0.0.1-rc.9', phase: 'idle', percent: 0, problem: '', handled: '', ...values },
+    data: { id: ID, version: OLD_VERSION, phase: 'idle', percent: 0, problem: '', handled: '', ...values },
   });
   expect(answer.status()).toBe(200);
   return (await answer.json()).upgrade;
@@ -20,7 +22,7 @@ test('a person upgrades an old wall panel from Settings', async ({ page }) => {
   const version = (await (await page.request.get('/api/version')).json()).software_version.version;
   expect(await report(page)).toBeNull();
   await page.goto('/#settings');
-  await expect(card(page)).toContainText('0.0.1-rc.9');
+  await expect(card(page)).toContainText(OLD_VERSION);
   await expect(card(page)).toContainText('Older than the app');
 
   await card(page).getByRole('button', { name: `Upgrade to ${version}` }).click();
