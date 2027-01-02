@@ -1,6 +1,6 @@
 ## What's Changed since v0.18.0-rc.10
 
-With this release candidate you can upgrade an Arzopa wall panel from the app or on the panel itself. It also has an alert for a heater fault, and corrects the filtration run, the Matter bridge, and the replies to the panel on a busy computer. If you update from an earlier version, also read the notes of [0.18.0-rc.10](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.10), [0.18.0-rc.9](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.9), [0.18.0-rc.8](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.8), [0.18.0-rc.7](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.7), [0.18.0-rc.6](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.6), [0.18.0-rc.5](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.5), [0.18.0-rc.4](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.4) and [0.18.0-rc.2](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.2).
+With this release candidate you can upgrade an Arzopa wall panel from the app or on the panel itself, and the panel ignores false touches. It also has an alert for a heater fault, and corrects the filtration run, the Matter bridge, and the replies to the panel on a busy computer. If you update from an earlier version, also read the notes of [0.18.0-rc.10](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.10), [0.18.0-rc.9](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.9), [0.18.0-rc.8](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.8), [0.18.0-rc.7](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.7), [0.18.0-rc.6](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.6), [0.18.0-rc.5](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.5), [0.18.0-rc.4](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.4) and [0.18.0-rc.2](https://github.com/iainchesworthlabs/aqualink-automate/releases/tag/v0.18.0-rc.2).
 
 ### Added
 
@@ -9,6 +9,8 @@ With this release candidate you can upgrade an Arzopa wall panel from the app or
 - **You can upgrade the Arzopa wall panel on its setup page.** The panel looks for a new version once each day, and installs it when you touch **Install the new version**. You can also go back to the previous version. Without an internet connection, open port 8081 of the panel in the browser of a computer and select the file.
 
 - **The Arzopa wall panel can recover from a system that does not start.** After three starts without a dashboard or a setup page, it changes to the other system on the card. An upgrade that stops before its end can never start.
+
+- **The Arzopa wall panel has a touch test and a more accurate calibration.** On the setup page, **Touch screen** shows each touch that the panel feels, and if it came from your finger. The calibration now uses six crosses, and the panel keeps the calibration from before if the new one is not successful.
 
 - **A new alert, `heater_fault`, tells you when a heater or heat pump on the RS-485 bus reports a fault.** It shows the names of the faults in the alerts menu and above the heaters on the dashboard. The alert also goes to the alert webhook, MQTT, Home Assistant, and the optional Pool Problem sensor in Matter. Before, the fault was only in the Detailed view and in MQTT.
 
@@ -27,6 +29,8 @@ With this release candidate you can upgrade an Arzopa wall panel from the app or
 - **The app shows the new second pool set point at once.** After a change through the fast touch panel, the panel had the new value, but the app continued to show the old one.
 
 - **Diagnostics shows the relays of a remote power centre from the start.** Before, it showed that no relay was on until the app knew the auxiliaries of the power centre.
+
+- **The Arzopa wall panel ignores touches that do not come from a finger.** Electrical noise, for example from a power adapter, could type letters that you did not touch. The panel now ignores very short touches and a second touch that comes together with your finger, and its keyboard types a letter when you release the key.
 
 - **The Arzopa wall panel no longer fills its memory when the Tracy profiler is on.** Before, each request to the settings service kept some memory, so the panel could run out of it in less than one day.
 
