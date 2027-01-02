@@ -24,6 +24,8 @@ With this release candidate you can upgrade an Arzopa wall panel from the app or
 
 - **Settings warns you when MQTT and Matter both send the devices to Home Assistant.** Before, the warning did not show.
 
+- **The app shows the new second pool set point at once.** After a change through the fast touch panel, the panel had the new value, but the app continued to show the old one.
+
 - **Diagnostics shows the relays of a remote power centre from the start.** Before, it showed that no relay was on until the app knew the auxiliaries of the power centre.
 
 - **The Arzopa wall panel no longer fills its memory when the Tracy profiler is on.** Before, each request to the settings service kept some memory, so the panel could run out of it in less than one day.
