@@ -153,8 +153,10 @@ BOOST_AUTO_TEST_CASE(Test_WallPanels_IncorrectReportIsRefused)
 	BOOST_CHECK(Status::method_not_allowed == Send(Report, GET).result());
 	BOOST_CHECK(Status::bad_request == Send(Report, POST, nlohmann::json::array()).result());
 
-	for (const auto& [name, value] : nlohmann::json{
-		{ "id", "short" }, { "version", "<b>1</b>" }, { "phase", "other" }, { "percent", 101 }, { "problem", "Not a key" }, { "handled", "x" } }.items())
+	// items() refers to this object, and not each compiler keeps a temporary object until the end of the loop.
+	const nlohmann::json incorrect{
+		{ "id", "short" }, { "version", "<b>1</b>" }, { "phase", "other" }, { "percent", 101 }, { "problem", "Not a key" }, { "handled", "x" } };
+	for (const auto& [name, value] : incorrect.items())
 	{
 		auto report = ReportOf();
 		report[name] = value;
