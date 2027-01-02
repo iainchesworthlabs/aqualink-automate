@@ -31,7 +31,7 @@ namespace HeaterBridge
 		int gas_from_set_point{ 39 };		// Gas always helps at this spa set point or above (degrees C).
 		int gas_when_colder_by{ 8 };		// Gas helps when the spa is this much below its set point.
 		int longest_boost_minutes{ 120 };
-		int heat_pump_limit{ 32 };			// Above this water temperature gas heats alone (degrees C).
+		int heat_pump_limit{ 30 };			// Above this water temperature gas heats alone (degrees C).
 
 		bool IsValid() const;
 	};

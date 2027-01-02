@@ -411,11 +411,11 @@ namespace
 		Rig rig;
 		rig.controller.Settings({});
 		rig.heat_pump.OwnSetPoint(32.0F);
-		rig.Spa(310, 360);	// Neither gas rule applies.
+		rig.Spa(290, 340);	// Neither gas rule applies.
 		rig.Run(10 * MINUTE);
 		CHECK(rig.heat_pump.IsRunning() && !rig.Out().gas_demand);
 
-		rig.request.water = 320;
+		rig.request.water = 300;
 		rig.Run(15 * MINUTE);
 		CHECK(!rig.Out().heat_pump_contact && rig.Burns() && (GasReason::HeatPumpLimit == rig.Out().gas_reason));
 		CHECK(Alert::HEAT_PUMP_LIMIT == rig.Out().alerts);	// It is no fault and no takeover.
@@ -425,7 +425,7 @@ namespace
 		rig.controller.Choose(SessionChoice::NoGas);
 		rig.Run(MINUTE);
 		CHECK(!rig.Out().gas_demand && (0 != (rig.Out().alerts & Alert::NO_HEAT)));
-		rig.request.water = 310;
+		rig.request.water = 290;
 		rig.Run(10 * MINUTE);
 		CHECK(rig.heat_pump.IsRunning() && !rig.Out().gas_demand && (0 == rig.Out().alerts));
 	}
@@ -433,8 +433,8 @@ namespace
 	void HeatPumpTakesOverFromFaultyGas()
 	{
 		Rig rig;
-		rig.controller.Settings({ SpaHeater::GasOnly, true, 39, 8, 120, 40 });
-		rig.Spa(350, 380);
+		rig.controller.Settings({ SpaHeater::GasOnly, true, 39, 8, 120, 30 });
+		rig.Spa(250, 380);
 		rig.Run(10 * MINUTE);
 		CHECK(rig.Burns() && !rig.Out().heat_pump_contact);
 
@@ -529,7 +529,7 @@ namespace
 		run(10 * MINUTE);
 		CHECK(app.Outputs().gas_demand && app.Bench().SeesHeating());
 
-		run(60 * MINUTE);
+		run(90 * MINUTE);
 		CHECK((380 <= listener.Device().Request().water) && (390 > listener.Device().Request().water));
 		CHECK(!app.Outputs().gas_demand);
 

@@ -57,7 +57,7 @@ tracy-import-chrome heater-bridge-trace.json heater-bridge.tracy
 - A new board only listens. It answers after a person starts that in the installation check, and not if another heater uses the address.
 - Gas is for the spa only and never gets a set point above 40 °C.
 - A gas lockout, or 90 seconds without data, opens the gas cut-off. Only a person can permit gas again.
-- Above the limit of the heat pump (a setting, 32 °C at first) gas heats alone. This is normal and not reported as a fault.
+- Above the limit of the heat pump (a setting, 30 °C at first, at most 32 °C) gas heats alone. This is normal and not reported as a fault.
 - A heater that stopped waits 5 minutes before it starts again.
 
 ## Before it can run real heaters

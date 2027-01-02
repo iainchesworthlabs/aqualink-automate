@@ -108,7 +108,7 @@ def main():
         return "never" if value is None else f"after {value:.1f} s"
 
     for command in ("source usb", "speed 10", "heat_pump_fault none", "gas_fault none", "reset_gas",
-                    "spa_heater automatic", "gas_from 39", "heat_pump_limit 32", "answer 1", "reset_link"):
+                    "spa_heater automatic", "gas_from 39", "heat_pump_limit 30", "answer 1", "reset_link"):
         board.send(command)
 
     found = board.wait_for(lambda app: app["panel"]["alive"], 60)
@@ -180,7 +180,7 @@ def main():
         check("The panel gives the heating to the JXi again", gives_back is not None, seconds(gives_back))
     check("Both heaters run again", board.wait_for(both_heat, 120) is not None)
 
-    print("--- Warmer than the limit of the heat pump (32 C), 95 F", flush=True)
+    print("--- Warmer than the limit of the heat pump (30 C), 95 F", flush=True)
     hl.temps(95, 80, 60)
     alone = board.wait_for(lambda app: app["gas"]["state"] == "firing" and not app["heat_pump"]["contact"], 60)
     check("Gas heats alone", alone is not None, seconds(alone))

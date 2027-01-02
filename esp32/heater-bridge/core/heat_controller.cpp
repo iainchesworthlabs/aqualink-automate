@@ -15,7 +15,7 @@ namespace HeaterBridge
 		return is_off_or_in(gas_from_set_point, 30, 40)
 			&& is_off_or_in(gas_when_colder_by, 2, 15)
 			&& (30 <= longest_boost_minutes) && (longest_boost_minutes <= 240)
-			&& (25 <= heat_pump_limit) && (heat_pump_limit <= 40);
+			&& (25 <= heat_pump_limit) && (heat_pump_limit <= 32);
 	}
 
 	HeatController::HeatController(uint64_t now_ms) :
