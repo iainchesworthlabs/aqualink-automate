@@ -27,6 +27,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--emulator-scripts", type=Path, required=True)
     parser.add_argument("--skip-faults", action="store_true", help="leave out the faults of the heaters")
+    parser.add_argument("--short", action="store_true", help="only the faults, a silent board and the spa off: 12 minutes")
     parser.add_argument("--only-cooldown", action="store_true", help="only a cold spa, and then the spa off")
     parser.add_argument("--url", default="http://127.0.0.1:8090")
     options = parser.parse_args()
@@ -191,6 +192,9 @@ def main():
             check("The board waits for the panel", overlap < 2, f"both on for {overlap:.1f} s")
             check("The panel gives the heating to the JXi again", gives_back is not None, seconds(gives_back))
         check("Both heaters run again", board.wait_for(both_heat, 120) is not None)
+
+        if options.short:
+            return
 
         print("--- Warmer than the limit of the heat pump (30 C), 95 F", flush=True)
         hl.temps(95, 80, 60)
