@@ -66,6 +66,7 @@ namespace HeaterBridge
 					if (app->TakeLinkReset())
 					{
 						shared.LinkResetWanted = true;
+						++shared.LinkResets;
 					}
 					shared.PublishReport(outputs.report, settings.may_answer, app->Source());
 				}

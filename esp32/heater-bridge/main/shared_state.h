@@ -36,6 +36,7 @@ namespace HeaterBridge
 		LinkSnapshot Link();
 
 		std::atomic<bool> LinkResetWanted{ false };
+		std::atomic<uint32_t> LinkResets{ 0 };		// For the bench panel, which has counters of its own.
 		std::atomic<bool> StressIsOn{ false };
 
 	private:
