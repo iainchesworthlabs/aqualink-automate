@@ -15,6 +15,7 @@ import urllib.request
 from pathlib import Path
 
 LONGEST_GAP_US = 10_000
+SHORTEST_STOP_MS = 9_500
 LONGEST_STOP_MS = 10_500
 
 
@@ -116,8 +117,9 @@ def main():
     board.send("speed 1")
     board.send("bench_cable 0")
     stop = board.wait_for(lambda a: not a["heat_pump"]["contact"] and not a["gas"]["cut_off_closed"], 15)
-    check("Panel cable out: both contacts open", stop is not None and board.state()["app"]["link"]["stop_after_ms"] <= LONGEST_STOP_MS,
-          f"{board.state()['app']['link']['stop_after_ms']} ms after the last message, measured on the board")
+    stop_ms = board.state()["app"]["link"]["stop_after_ms"]
+    check("Panel cable out: both contacts open", stop is not None and SHORTEST_STOP_MS <= stop_ms <= LONGEST_STOP_MS,
+          f"{stop_ms} ms after the last reply, measured on the board")
 
     for command in ("bench_cable 1", "bench_spa 0", "bench_spa_heat 0", "speed 1"):
         board.send(command)
