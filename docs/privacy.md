@@ -8,14 +8,15 @@ description: "Aqualink Automate operates on your own computer. It has no cloud a
 # Privacy
 
 Aqualink Automate operates on your own computer. It has no cloud account. It does not send usage data or fault reports to us,
-and it does not look for updates.
+and it does not look for updates. The Arzopa wall panel is the exception: it looks for a new version once each day.
 
 ## Data that it keeps
 
 All of this data stays on the computer that runs the software. The settings control most of it.
 
 - **Pool data.** The software can keep a history of temperatures, water chemistry and equipment operation. The history is off
-  until you give it a file. The software then keeps 90 days, unless you change the number.
+  until you give it a file. The software then keeps the detailed data for 90 days and a summary of each hour for five
+  years, unless you change these numbers.
 - **Schedules, preferences and the equipment list.** The software keeps these in files that you select.
 - **User accounts.** If you enable user accounts, the software keeps the usernames and a protected form of each password.
 - **Logs.** The logs can show the network address of a device that connects, and the username of a person who signs in.
@@ -35,7 +36,8 @@ The software can send data to these systems:
 ## Downloads
 
 The packages and downloads come from GitHub. GitHub receives your network address when you download a file or when your package
-manager looks for updates. See the
+manager looks for updates. The Arzopa wall panel looks for a new version on GitHub once each day, so GitHub also
+receives its network address. You can [switch off the daily look](photo-frame-panel.md#upgrade) on the panel. See the
 [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## This website
