@@ -2,7 +2,7 @@
 
 *For users who want to make an Arzopa P156W photo frame into a wall panel. For other panels, see [Wall panels](panels.md).*
 
-The panel system is a small Linux system on an SD card. It starts the frame and shows the web interface of Aqualink Automate on the full screen. You write the card on a computer, put it into the frame, and answer four questions on the screen. No `adb`, unlock, or other tool is necessary.
+The panel system is a small Linux system on an SD card. It starts the frame and shows the web interface of Aqualink Automate on the full screen. You write the card on a computer, put it into the frame, and answer five questions on the screen. No `adb`, unlock, or other tool is necessary.
 
 The Android of the frame stays on its internal storage, and the panel system never writes to it. If you remove the card, the frame starts Android again.
 
