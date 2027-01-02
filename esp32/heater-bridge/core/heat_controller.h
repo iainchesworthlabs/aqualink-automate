@@ -32,6 +32,7 @@ namespace HeaterBridge
 		int gas_when_colder_by{ 8 };		// Gas helps when the spa is this much below its set point.
 		int longest_boost_minutes{ 120 };
 		int heat_pump_limit{ 30 };			// Above this water temperature gas heats alone (degrees C).
+		int longest_warm_up_minutes{ 0 };	// Gas helps when the heat pump alone would need longer than this.
 
 		bool IsValid() const;
 	};
@@ -79,6 +80,7 @@ namespace HeaterBridge
 		NotNeeded,
 		SetPoint,
 		ColdSpa,
+		SlowHeatPump,
 		HeatFaster,
 		GasChosen,
 		HeatPumpFailed,
@@ -143,6 +145,7 @@ namespace HeaterBridge
 		GasReason DecideGas(const ControllerInputs& inputs, bool spa_heat);
 		void CheckGasHealth(const ControllerInputs& inputs);
 		void CheckHeatPumpHealth(const ControllerInputs& inputs, bool heat);
+		void CheckHeatPumpPace(const ControllerInputs& inputs, bool spa_heat);
 
 		BoostSettings m_Settings{};
 		Stage m_HeatPump;
@@ -151,6 +154,11 @@ namespace HeaterBridge
 		uint64_t m_SpaActiveSinceMs{ 0 };
 		SessionChoice m_Choice{ SessionChoice::None };
 		bool m_ColdBoost{ false };
+		bool m_HeatPumpTooSlow{ false };
+		bool m_PaceHasStep{ false };		// The water has risen once, so the next rise is a full degree.
+		int m_PaceWater{ 0 };
+		uint64_t m_PaceSinceMs{ 0 };
+		uint64_t m_PaceStepMs{ 0 };			// Time for the last full degree.
 		bool m_HeatPumpFailed{ false };
 		bool m_HeatPumpAtLimit{ false };
 		uint64_t m_HeatPumpNotRunningMs{ 0 };	// The last time that it did not run well.

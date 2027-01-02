@@ -15,7 +15,8 @@ namespace HeaterBridge
 		return is_off_or_in(gas_from_set_point, 30, 40)
 			&& is_off_or_in(gas_when_colder_by, 2, 15)
 			&& (30 <= longest_boost_minutes) && (longest_boost_minutes <= 240)
-			&& (25 <= heat_pump_limit) && (heat_pump_limit <= 32);
+			&& (25 <= heat_pump_limit) && (heat_pump_limit <= 32)
+			&& is_off_or_in(longest_warm_up_minutes, 30, 240);
 	}
 
 	HeatController::HeatController(uint64_t now_ms) :
@@ -91,6 +92,49 @@ namespace HeaterBridge
 		m_HeatPumpFailed = (m_HeatPumpFailed && !is_proved) || inputs.heat_pump.refrigerant_fault || did_not_start;
 	}
 
+	// How fast the water really gets warmer covers cold air, wind, an open cover and a dirty heat pump.
+	// The panel sends whole degrees, so the time for one degree is measured.
+	void HeatController::CheckHeatPumpPace(const ControllerInputs& inputs, bool spa_heat)
+	{
+		const auto now_ms = inputs.now_ms;
+		const auto& request = inputs.request;
+
+		if (!spa_heat || !request.water_valid || (0 == m_Settings.longest_warm_up_minutes))
+		{
+			m_HeatPumpTooSlow = false;
+		}
+
+		const bool heats_alone = spa_heat && request.water_valid && inputs.heat_pump.running && !m_Gas.IsOn()
+			&& ((now_ms - m_SpaActiveSinceMs) >= WATER_SETTLE_MS);
+		if (!heats_alone || (request.water < m_PaceWater))
+		{
+			m_PaceHasStep = false;
+			m_PaceStepMs = 0;
+			m_PaceWater = request.water;
+			m_PaceSinceMs = now_ms;
+			return;
+		}
+
+		if (request.water > m_PaceWater)
+		{
+			const auto degrees = static_cast<uint64_t>(std::max(1, (request.water - m_PaceWater + 5) / 10));
+			m_PaceStepMs = m_PaceHasStep ? ((now_ms - m_PaceSinceMs) / degrees) : 0;
+			m_PaceHasStep = true;
+			m_PaceWater = request.water;
+			m_PaceSinceMs = now_ms;
+		}
+
+		// Gas heats above the limit in any case, so only the part below it counts.
+		const int missing = std::min(request.spa_set_point, m_Settings.heat_pump_limit * 10) - request.water;
+		const auto per_degree_ms = std::max(m_PaceStepMs, now_ms - m_PaceSinceMs);
+		const auto needed_ms = (static_cast<uint64_t>(std::max(0, missing)) * per_degree_ms) / 10;
+		const auto allowed_ms = static_cast<uint64_t>(m_Settings.longest_warm_up_minutes) * 60'000;
+		if ((0 != allowed_ms) && (needed_ms > allowed_ms))
+		{
+			m_HeatPumpTooSlow = true;
+		}
+	}
+
 	GasReason HeatController::DecideGas(const ControllerInputs& inputs, bool spa_heat)
 	{
 		const auto& request = inputs.request;
@@ -102,6 +146,7 @@ namespace HeaterBridge
 			m_SpaActiveSinceMs = inputs.now_ms;
 		}
 		m_SpaIsActive = spa_is_active;
+		CheckHeatPumpPace(inputs, spa_heat);
 
 		if (!spa_heat || !request.water_valid)
 		{
@@ -156,7 +201,12 @@ namespace HeaterBridge
 			return GasReason::SetPoint;
 		}
 
-		return m_ColdBoost ? GasReason::ColdSpa : GasReason::NotNeeded;
+		if (m_ColdBoost)
+		{
+			return GasReason::ColdSpa;
+		}
+
+		return m_HeatPumpTooSlow ? GasReason::SlowHeatPump : GasReason::NotNeeded;
 	}
 
 	const ControllerOutputs& HeatController::Update(const ControllerInputs& inputs)

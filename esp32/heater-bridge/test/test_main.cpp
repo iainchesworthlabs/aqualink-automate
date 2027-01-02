@@ -354,6 +354,42 @@ namespace
 		CHECK(!rig.Out().gas_demand && (0 != (rig.Out().alerts & Alert::NO_HEAT)));
 	}
 
+	void GasHelpsWhenTheHeatPumpIsTooSlow()
+	{
+		// Seven degrees are missing. The water rises one degree in each period.
+		const auto warm_up = [](int longest_minutes, uint64_t minutes_for_a_degree)
+		{
+			Rig rig;
+			auto settings = rig.controller.Settings();
+			settings.longest_warm_up_minutes = longest_minutes;
+			rig.controller.Settings(settings);
+			rig.Spa(230, 300);
+			rig.Run(10 * MINUTE);
+			for (int degree = 0; (degree < 3) && (GasReason::NotNeeded == rig.Out().gas_reason); ++degree)
+			{
+				rig.request.water += 10;
+				rig.Run(minutes_for_a_degree * MINUTE);
+			}
+			return rig;
+		};
+
+		CHECK(GasReason::NotNeeded == warm_up(0, 20).Out().gas_reason);
+		CHECK(GasReason::NotNeeded == warm_up(60, 7).Out().gas_reason);
+
+		auto slow = warm_up(60, 20);
+		CHECK(GasReason::SlowHeatPump == slow.Out().gas_reason);
+		slow.Run(10 * MINUTE);
+		CHECK(slow.Burns() && slow.Out().heat_pump_contact);
+
+		// It stays until the set point is reached. The choice against gas wins.
+		slow.request.water = 290;
+		slow.Run(MINUTE);
+		CHECK(slow.Burns());
+		slow.controller.Choose(SessionChoice::NoGas);
+		slow.Run(MINUTE);
+		CHECK(!slow.Out().gas_demand);
+	}
+
 	void AHeatPumpThatRunsAgainIsNoFault()
 	{
 		Rig rig;
@@ -617,6 +653,7 @@ int main()
 		{ "GasLockoutLeavesTheHeatPumpOn", GasLockoutLeavesTheHeatPumpOn },
 		{ "SilentGasHeaterIsCutOff", SilentGasHeaterIsCutOff },
 		{ "GasTakesOverFromAFaultyHeatPump", GasTakesOverFromAFaultyHeatPump },
+		{ "GasHelpsWhenTheHeatPumpIsTooSlow", GasHelpsWhenTheHeatPumpIsTooSlow },
 		{ "AHeatPumpThatRunsAgainIsNoFault", AHeatPumpThatRunsAgainIsNoFault },
 		{ "AnOldRequestDoesNotHeatAfterAPause", AnOldRequestDoesNotHeatAfterAPause },
 		{ "GasHeatsAloneAboveTheLimitOfTheHeatPump", GasHeatsAloneAboveTheLimitOfTheHeatPump },

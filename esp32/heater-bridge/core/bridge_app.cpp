@@ -93,6 +93,7 @@ namespace HeaterBridge
 			{
 			case GasReason::SetPoint: return "set_point";
 			case GasReason::ColdSpa: return "cold_spa";
+			case GasReason::SlowHeatPump: return "slow_pump";
 			case GasReason::HeatFaster: return "faster";
 			case GasReason::GasChosen: return "chosen";
 			case GasReason::HeatPumpFailed: return "takeover";
@@ -331,6 +332,10 @@ namespace HeaterBridge
 		{
 			return change_boost([=](BoostSettings& boost) { boost.heat_pump_limit = number; });
 		}
+		if (("longest_warm_up" == name) && is_number)
+		{
+			return change_boost([=](BoostSettings& boost) { boost.longest_warm_up_minutes = number; });
+		}
 		if (("takeover" == name) && is_switch)
 		{
 			return change_boost([=](BoostSettings& boost) { boost.use_other_heater_on_fault = (1 == number); });
@@ -459,6 +464,15 @@ namespace HeaterBridge
 			m_Bench.Water(static_cast<float>(number));
 			return OK;
 		}
+		if (("heat_pump_output" == name) && is_number)
+		{
+			if ((10 > number) || (100 < number))
+			{
+				return "value is out of range";
+			}
+			m_HeatPump.Output(static_cast<float>(number) / 100.0F);
+			return OK;
+		}
 		if ("heat_pump_fault" == name)
 		{
 			for (const auto& entry : HEAT_PUMP_FAULTS)
@@ -519,8 +533,8 @@ namespace HeaterBridge
 		json.Add("\"alerts\":{\"heat_pump_not_running\":%s,\"heat_pump_fault\":%s,\"gas_locked_out\":%s,\"gas_silent\":%s,\"boost_too_long\":%s,\"takeover\":%s,\"no_heat\":%s,\"pump_limit\":%s},",
 			alert(Alert::HEAT_PUMP_NOT_RUNNING), alert(Alert::HEAT_PUMP_FAULT), alert(Alert::GAS_LOCKED_OUT), alert(Alert::GAS_SILENT), alert(Alert::BOOST_TOO_LONG), alert(Alert::TAKEOVER), alert(Alert::NO_HEAT), alert(Alert::HEAT_PUMP_LIMIT));
 
-		json.Add("\"settings\":{\"spa_heater\":\"%s\",\"takeover\":%s,\"gas_from\":%d,\"gas_colder\":%d,\"longest_boost\":%d,\"heat_pump_limit\":%d,\"spa_litres\":%d,\"answer\":%s,\"profiling\":%s},",
-			Name(boost.spa_heater), Bool(boost.use_other_heater_on_fault), boost.gas_from_set_point, boost.gas_when_colder_by, boost.longest_boost_minutes, boost.heat_pump_limit,
+		json.Add("\"settings\":{\"spa_heater\":\"%s\",\"takeover\":%s,\"gas_from\":%d,\"gas_colder\":%d,\"longest_boost\":%d,\"heat_pump_limit\":%d,\"longest_warm_up\":%d,\"spa_litres\":%d,\"answer\":%s,\"profiling\":%s},",
+			Name(boost.spa_heater), Bool(boost.use_other_heater_on_fault), boost.gas_from_set_point, boost.gas_when_colder_by, boost.longest_boost_minutes, boost.heat_pump_limit, boost.longest_warm_up_minutes,
 			m_Settings.spa_litres, Bool(m_Settings.may_answer), Bool(m_Settings.profiling));
 
 		const auto& health = m_Link.health;

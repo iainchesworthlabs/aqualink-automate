@@ -241,6 +241,7 @@ dialog form { display: grid; gap: 14px; }
       <h2>When gas joins in</h2>
       <div class="setting"><div><h3>At a spa set point of</h3><small>Gas always helps at this set point or above.</small></div><div class="step" data-command="gas_from" data-key="gas_from" data-min="30" data-max="40" data-unit="°"></div></div>
       <div class="setting"><div><h3>When the spa is colder by</h3><small>For a quick start: gas helps until the spa reaches its set point.</small></div><div class="step" data-command="gas_colder" data-key="gas_colder" data-min="2" data-max="15" data-unit="°"></div></div>
+      <div class="setting"><div><h3>When the heat pump would need longer than</h3><small>The board measures how fast the water gets warmer. On a cold evening, gas then helps.</small></div><div class="step" data-command="longest_warm_up" data-key="longest_warm_up" data-min="30" data-max="240" data-by="30" data-unit=" min"></div></div>
       <div class="setting"><div><h3>Longest boost</h3><small>Gas stops after this time. The heat pump continues if the water is not too warm for it.</small></div><div class="step" data-command="longest_boost" data-key="longest_boost" data-min="30" data-max="240" data-by="30" data-unit=" min"></div></div>
       <div class="setting"><div><h3>Heat pump heats up to</h3><small>Gas heats alone above it. Keep it a little below the heat pump’s own highest setting (32° on a Zodiac Power First Premium).</small></div><div class="step" data-no-off data-command="heat_pump_limit" data-key="heat_pump_limit" data-min="25" data-max="32" data-unit="°"></div></div>
       <p class="quiet">Gas never heats above 40°, whatever the set point is.</p>
@@ -382,6 +383,7 @@ async function refreshHistory() {
 const REASONS = {
   set_point: a => `Gas helps because the spa is set to ${a.settings.gas_from}° or more.`,
   cold_spa: () => 'Gas helps because the spa started much colder than its set point.',
+  slow_pump: a => `Gas helps because the heat pump alone would need more than ${a.settings.longest_warm_up} minutes.`,
   faster: () => 'Gas helps because you chose Heat faster.',
   chosen: () => 'Gas heats alone because you chose Gas only.',
   takeover: () => 'Gas heats because the heat pump has a fault.',
@@ -594,13 +596,14 @@ function drawInstall() {
 const STORIES = [
   ['A quick spa from cold', 'Both heaters warm the spa to 30°, the limit of the heat pump. Then gas finishes alone.', ['bench_water 27', 'bench_set_point 38']],
   ['Heat pump alone', 'The spa is set to 31° and only 4° too cold, so gas is not needed.', ['bench_water 27', 'bench_set_point 31']],
+  ['A cold evening', 'The heat pump gives half its heat. Gas helps when the warm-up would take more than an hour.', ['bench_water 23', 'bench_set_point 30', 'heat_pump_output 50', 'longest_warm_up 60']],
   ['The heat pump fails', 'Gas takes over for the spa, and you get a message.', ['bench_water 26', 'bench_set_point 31', 'heat_pump_fault refrigerant']],
   ['Gas does not light', 'Three tries, then a lockout. The heat pump continues up to its limit.', ['bench_water 20', 'bench_set_point 39', 'gas_fault no_ignition']],
   ['Both heaters fail', 'Nothing can heat. The panel shows the fault too.', ['bench_water 30', 'bench_set_point 39', 'heat_pump_fault refrigerant', 'gas_fault no_ignition']],
   ['The panel cable is cut', 'Both heaters stop within 10 seconds.', ['speed 1', 'bench_cable 0'], true]
 ];
 async function playStory([, , commands, keep]) {
-  const start = keep ? [] : ['source bench', 'speed 30', 'bench_cable 1', 'heat_pump_fault none', 'gas_fault none', 'reset_gas', 'spa_heater automatic', 'answer 1', 'bench_pool_heat 0', 'bench_spa 0', ...(app.settings.spa_litres ? [] : ['spa_litres 1500'])];
+  const start = keep ? [] : ['source bench', 'speed 30', 'bench_cable 1', 'heat_pump_fault none', 'heat_pump_output 100', 'gas_fault none', 'reset_gas', 'spa_heater automatic', 'answer 1', 'bench_pool_heat 0', 'bench_spa 0', ...(app.settings.spa_litres ? [] : ['spa_litres 1500'])];
   const end = keep ? [] : ['bench_spa_heat 1', 'bench_spa 1'];
   for (const command of [...start, ...commands, ...end]) if (!await send(command)) return;
   drawHeat.from = undefined; show('heat'); scrollTo(0, 0);

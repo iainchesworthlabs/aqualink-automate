@@ -33,11 +33,14 @@ namespace HeaterBridge
 		// The set point on the unit itself. It stops there, whatever the contact says.
 		void OwnSetPoint(float degrees) { m_OwnSetPoint = degrees; }
 
+		// Cold air takes heat output away. One is the output on the plate.
+		void Output(float share) { m_Output = share; }
+
 		HeatPumpReading Reading() const;
 		bool IsRunning() const { return m_Running; }
 		Fault ActiveFault() const { return m_Fault; }
 		float PowerW() const { return m_Running ? 2'300.0F : (m_Waiting ? 136.0F : 3.0F); }
-		float HeatW() const { return m_Running ? HEAT_OUTPUT_W : 0.0F; }
+		float HeatW() const { return m_Running ? (HEAT_OUTPUT_W * m_Output) : 0.0F; }
 		float WaterIn() const { return m_WaterIn; }
 		float WaterOut() const;
 		uint32_t Starts() const { return m_Starts; }
@@ -53,6 +56,7 @@ namespace HeaterBridge
 		uint32_t m_Starts{ 0 };
 		float m_WaterIn{ 0.0F };
 		float m_OwnSetPoint{ 32.0F };
+		float m_Output{ 1.0F };
 	};
 
 	class MockGasHeater
