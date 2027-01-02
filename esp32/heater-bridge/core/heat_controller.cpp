@@ -275,7 +275,10 @@ namespace HeaterBridge
 		report.off_line = !inputs.heat_pump.responding && !inputs.gas.responding;
 		report.faults = 0;
 		report.faults |= (inputs.heat_pump.water_sensor_open || inputs.gas.water_sensor_open) ? JxiFault::WATER_SENSOR_OPEN : 0;
-		report.faults |= (inputs.heat_pump.refrigerant_fault || inputs.gas.locked_out) ? JxiFault::FIELD_INTERLOCK : 0;
+		// The panel shows this as a heater error. It is also for a heater that is silent or does not start.
+		const bool gas_is_blocked = (0 != m_GasBlockedBy) && !inputs.gas.high_limit;
+		const bool heat_pump_has_failed = inputs.heat_pump.refrigerant_fault || (0 != (m_Outputs.alerts & Alert::HEAT_PUMP_NOT_RUNNING));
+		report.faults |= (heat_pump_has_failed || gas_is_blocked) ? JxiFault::FIELD_INTERLOCK : 0;
 		report.faults |= inputs.gas.high_limit ? JxiFault::HIGH_LIMIT : 0;
 
 		return m_Outputs;
