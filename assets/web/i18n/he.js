@@ -903,7 +903,7 @@
         'settings.matter_sensors_unsupported': 'pH,‏ ORP ומלח אינם זמינים, כי ב-Matter אין סוג חיישן עבורם. אפשר לראות אותם באפליקציה הזו.',
         'settings.matter_sensor_freeze_hint': 'פתוח כל עוד הלוח מפעיל ציוד כדי למנוע קפיאה. לא כל הלוחות מדווחים על כך.',
         'settings.matter_sensor_problem': 'בעיה בבריכה',
-        'settings.matter_sensor_problem_hint': 'פתוח כשיש תקלה במכשיר ההכלרה, כשהמלח נמוך או כשהתקשורת עם הלוח נפסקת.',
+        'settings.matter_sensor_problem_hint': 'פתוח כשיש תקלה במכשיר ההכלרה או במחמם, כשהמלח נמוך או כשהתקשורת עם הלוח נפסקת.',
         'settings.matter_sensor_service_hint': 'פתוח כל עוד הלוח במצב שירות או במצב Timeout ואינו מקבל פקודות.',
         'settings.matter_sensor_cooldown': 'קירור המחמם',
         'settings.matter_sensor_cooldown_hint': 'פתוח כל עוד הלוח משאיר את המשאבה פועלת אחרי הכיבוי כדי לקרר את המחמם.',
@@ -957,6 +957,7 @@
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'תקלת מכשיר הכלרה',
+        'alert.heater_fault': 'תקלת מחמם',
         'alert.chlorinator_warning': 'אזהרת מכשיר הכלרה',
         'alert.salt_low': 'מלח נמוך',
         'alert.service_mode': 'מצב שירות',
@@ -1133,6 +1134,7 @@
         'alert_detail.salt_low': 'מלח {salt_ppm} ppm נמוך מהסף {threshold_ppm} ppm',
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
+        'alert_detail.heater_fault': '{heaters}',
         'alert_detail.service_mode': 'הבקר במצב שירות',
         'alert_detail.timeout_mode': 'הבקר במצב פסק זמן',
         'alert_detail.serial_comms_loss': 'לא פוענחה הודעת פרוטוקול במשך {timeout_seconds} שנ׳',
@@ -1143,6 +1145,7 @@
         'alert_detail.iaqualink_stuck': 'הלוח עדיין מציג ל-iAqualink מצב שירות, ולכן יישום iAqualink עלול להציג ערכים ישנים. העבירו את הלוח ל-Service, אחר כך ל-Timeout ואחר כך ל-Auto. המתינו 15 שניות בכל מצב. פעולה זו מכבה את הציוד',
         'alert_device.chlorinator': 'מכשיר הכלרה',
         'alert_device.heater': 'מחמם',
+        'alert_device.heat_pump': 'משאבת חום',
         'alert_device.chemistry_controller': 'בקר כימיה',
         'alert_device.light': 'תאורה',
         'alert_device.pump': 'משאבה',

@@ -90,8 +90,8 @@ info:
     sends the same object when its format is `json`. If an alert is still active, the webhook
     sends it again with `"reminder": true`.
 
-    - `condition` is `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
-      `timeout_mode`, `serial_comms_loss`, `temperature_stale`, `device_lost_comms`,
+    - `condition` is `chlorinator_fault`, `chlorinator_warning`, `heater_fault`, `salt_low`,
+      `service_mode`, `timeout_mode`, `serial_comms_loss`, `temperature_stale`, `device_lost_comms`,
       `replies_paused`, `panel_clock_wrong`, or `iaqualink_stuck`.
     - `detail` is the description in English. Its text is a stable contract.
     - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
@@ -102,6 +102,12 @@ info:
     cell, low or high voltage or current, and low temperature. `chlorinator_fault` and
     `chlorinator_warning` can be active at the same time. `params.health` is the most
     important flag for the condition, and `params.health_flags` has all its flags.
+
+    `heater_fault` occurs when a heater or heat pump reports a fault on the RS-485 bus for 30
+    seconds or more. Its `params` are `{"heaters": [ { "kind": "heater"|"heat_pump", "id": <bus
+    address, example: "0x70">, "faults": [<string>] } ]}`. The fault names are the same as in the
+    HeaterReport schema. When the list changes, the server sends the alert as `raised` again. If
+    the heater stops its reports, the alert stays active.
 
     `temperature_stale` occurs when the filter pump operates, but the water temperature of the
     active body is older than `--temperature-staleness-threshold`. It does not occur when the

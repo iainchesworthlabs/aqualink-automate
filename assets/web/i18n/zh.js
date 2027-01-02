@@ -902,7 +902,7 @@
         'settings.matter_sensors_unsupported': 'pH、ORP 和盐度不可用，因为 Matter 没有对应的传感器类型。请在本应用中查看。',
         'settings.matter_sensor_freeze_hint': '面板运行设备以防止结冰时为“打开”。并非所有面板都会报告此状态。',
         'settings.matter_sensor_problem': '泳池问题',
-        'settings.matter_sensor_problem_hint': '盐氯机故障、盐度过低或与面板的通信中断时为“打开”。',
+        'settings.matter_sensor_problem_hint': '盐氯机或加热器故障、盐度过低或与面板的通信中断时为“打开”。',
         'settings.matter_sensor_service_hint': '面板处于维护模式或 Timeout 模式且不接受命令时为“打开”。',
         'settings.matter_sensor_cooldown': '加热器冷却',
         'settings.matter_sensor_cooldown_hint': '关闭水泵后，面板为冷却加热器而继续运行水泵时为“打开”。',
@@ -956,6 +956,7 @@
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': '盐氯机故障',
+        'alert.heater_fault': '加热器故障',
         'alert.chlorinator_warning': '盐氯机警告',
         'alert.salt_low': '盐度过低',
         'alert.service_mode': '维护模式',
@@ -1132,6 +1133,7 @@
         'alert_detail.salt_low': '盐度 {salt_ppm} ppm 低于 {threshold_ppm} ppm 阈值',
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
+        'alert_detail.heater_fault': '{heaters}',
         'alert_detail.service_mode': '控制器处于维护模式',
         'alert_detail.timeout_mode': '控制器处于暂停模式',
         'alert_detail.serial_comms_loss': '已 {timeout_seconds} 秒未解码任何协议消息',
@@ -1142,6 +1144,7 @@
         'alert_detail.iaqualink_stuck': '面板仍向 iAqualink 显示维护模式，因此 iAqualink 应用可能显示旧数值。请将面板依次切换到 Service、Timeout 和 Auto，并在每个模式下等待 15 秒。此操作会关闭设备',
         'alert_device.chlorinator': '盐氯机',
         'alert_device.heater': '加热器',
+        'alert_device.heat_pump': '热泵',
         'alert_device.chemistry_controller': '水质控制器',
         'alert_device.light': '灯光',
         'alert_device.pump': '水泵',

@@ -151,6 +151,11 @@ namespace AqualinkAutomate::Devices
 		return m_Report;
 	}
 
+	bool HeaterDevice::IsHeatPump() const
+	{
+		return DeviceClasses::HeatPump == DeviceId().Class();
+	}
+
 	void HeaterDevice::Slot_Heater_Request(const Messages::HeaterMessage_Request& msg)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HeaterDevice::Slot_Heater_Request", std::source_location::current());
@@ -224,7 +229,7 @@ namespace AqualinkAutomate::Devices
 		// A heat pump has its own entry, which the panel can also call a chiller. A gas heater serves whichever body calls for heat, so
 		// its report belongs to both the pool and the spa entry (see IsRequestedFor). Solar has no unit on the bus.
 		const bool is_heat_pump_entry = label.contains("Heat Pump") || label.contains("Chiller");
-		if (DeviceClasses::HeatPump == DeviceId().Class())
+		if (IsHeatPump())
 		{
 			return is_heat_pump_entry;
 		}
@@ -236,7 +241,7 @@ namespace AqualinkAutomate::Devices
 	{
 		using enum Messages::HeaterOperatingModes;
 
-		if (DeviceClasses::HeatPump == DeviceId().Class())
+		if (IsHeatPump())
 		{
 			return true;
 		}

@@ -308,7 +308,7 @@ export interface StateSensorSpec {
 }
 
 /** The alerts that mean that the pool needs attention. The others are states or short events. */
-const PROBLEM_ALERTS = new Set(["chlorinator_fault", "salt_low", "serial_comms_loss", "device_lost_comms", "replies_paused"]);
+const PROBLEM_ALERTS = new Set(["chlorinator_fault", "heater_fault", "salt_low", "serial_comms_loss", "device_lost_comms", "replies_paused"]);
 
 /** The id of the sensor that needs the active alerts. */
 export const POOL_PROBLEM = "pool_problem";

@@ -319,6 +319,16 @@ views:
           - type: conditional
             conditions:
               - condition: state
+                entity: binary_sensor.aqualink_automate_heater_fault
+                state: "on"
+            card:
+              type: custom:button-card
+              template: aq_chip
+              entity: binary_sensor.aqualink_automate_heater_fault
+              label: Heater fault
+          - type: conditional
+            conditions:
+              - condition: state
                 entity: binary_sensor.aqualink_automate_salt_low
                 state: "on"
             card:

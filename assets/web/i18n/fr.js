@@ -904,7 +904,7 @@
         'settings.matter_sensors_unsupported': 'Le pH, l’ORP et le sel ne sont pas disponibles, car Matter n’a pas de type de capteur pour eux. Consultez-les dans cette application.',
         'settings.matter_sensor_freeze_hint': 'Ouvert tant que le panneau fait fonctionner des équipements pour éviter le gel. Certains panneaux ne le signalent pas.',
         'settings.matter_sensor_problem': 'Problème de piscine',
-        'settings.matter_sensor_problem_hint': 'Ouvert si le chlorateur est en défaut, si le sel est bas ou si la communication avec le panneau est perdue.',
+        'settings.matter_sensor_problem_hint': 'Ouvert si le chlorateur ou un chauffage est en défaut, si le sel est bas ou si la communication avec le panneau est perdue.',
         'settings.matter_sensor_service_hint': 'Ouvert tant que le panneau est en mode Service ou Timeout et n’accepte aucune commande.',
         'settings.matter_sensor_cooldown': 'Refroidissement du chauffage',
         'settings.matter_sensor_cooldown_hint': 'Ouvert tant que le panneau laisse la pompe en marche après son arrêt, pour refroidir le chauffage.',
@@ -958,6 +958,7 @@
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'Défaut du chlorateur',
+        'alert.heater_fault': 'Défaut du chauffage',
         'alert.chlorinator_warning': 'Avertissement du chlorateur',
         'alert.salt_low': 'Sel bas',
         'alert.service_mode': 'Mode service',
@@ -1134,6 +1135,7 @@
         'alert_detail.salt_low': 'Le sel à {salt_ppm} ppm est sous le seuil de {threshold_ppm} ppm',
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
+        'alert_detail.heater_fault': '{heaters}',
         'alert_detail.service_mode': 'Le contrôleur est en mode service',
         'alert_detail.timeout_mode': 'Le contrôleur est en mode temporisé',
         'alert_detail.serial_comms_loss': 'Aucun message de protocole décodé depuis {timeout_seconds} s',
@@ -1144,6 +1146,7 @@
         'alert_detail.iaqualink_stuck': 'Le contrôleur affiche encore le mode service à l’iAqualink, l’application iAqualink peut donc afficher d’anciennes valeurs. Mettez le contrôleur sur Service, puis sur Timeout, puis sur Auto. Attendez 15 secondes dans chaque mode. Cela arrête les équipements',
         'alert_device.chlorinator': 'Chlorateur',
         'alert_device.heater': 'Chauffage',
+        'alert_device.heat_pump': 'Pompe à chaleur',
         'alert_device.chemistry_controller': 'Régulateur chimique',
         'alert_device.light': 'Éclairage',
         'alert_device.pump': 'Pompe',

@@ -901,7 +901,7 @@
         'settings.matter_sensors_unsupported': 'pH, ORP און זאַלץ זײַנען נישט בנימצא, ווײַל Matter האָט נישט קיין סענסאָר־טיפּ פֿאַר זיי. זעט זיי אין דער אַפּ.',
         'settings.matter_sensor_freeze_hint': 'אָפֿן בשעת דער פּאַנעל לאָזט אַרבעטן געצייג קעגן פֿאַרפֿרירן. נישט אַלע פּאַנעלן מעלדן דאָס.',
         'settings.matter_sensor_problem': 'באַסיין־פּראָבלעם',
-        'settings.matter_sensor_problem_hint': 'אָפֿן ווען דער כלאָרינאַטאָר האָט אַ דעפֿעקט, די זאַלץ איז נידעריק, אָדער די קאָמוניקאַציע מיטן פּאַנעל איז פֿאַרלוירן.',
+        'settings.matter_sensor_problem_hint': 'אָפֿן ווען דער כלאָרינאַטאָר אָדער אַ הייצער האָט אַ דעפֿעקט, די זאַלץ איז נידעריק, אָדער די קאָמוניקאַציע מיטן פּאַנעל איז פֿאַרלוירן.',
         'settings.matter_sensor_service_hint': 'אָפֿן בשעת דער פּאַנעל איז אין סערוויס־מאָדוס אָדער Timeout־מאָדוס און נעמט נישט אָן קיין באַפֿעלן.',
         'settings.matter_sensor_cooldown': 'אָפּקילן דעם הייצער',
         'settings.matter_sensor_cooldown_hint': 'אָפֿן בשעת דער פּאַנעל האַלט די פּאָמפּע אָנגעצונדן נאָכן אויסלעשן, כּדי אָפּצוקילן דעם הייצער.',
@@ -955,6 +955,7 @@
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'כלאָרינאַטאָר-דעפֿעקט',
+        'alert.heater_fault': 'הייצער־דעפֿעקט',
         'alert.chlorinator_warning': 'כלאָרינאַטאָר-וואָרענונג',
         'alert.salt_low': 'זאַלץ נידעריק',
         'alert.service_mode': 'סערוויס-מאָדוס',
@@ -1131,6 +1132,7 @@
         'alert_detail.salt_low': 'זאַלץ {salt_ppm} ppm איז אונטער דעם {threshold_ppm} ppm שוועל',
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
+        'alert_detail.heater_fault': '{heaters}',
         'alert_detail.service_mode': 'דער קאָנטראָלער איז אין סערוויס-מאָדוס',
         'alert_detail.timeout_mode': 'דער קאָנטראָלער איז אין טיימאַוט-מאָדוס',
         'alert_detail.serial_comms_loss': 'קיין פּראָטאָקאָל-מעלדונג ניט דעקאָדירט פֿאַר {timeout_seconds} ס',
@@ -1141,6 +1143,7 @@
         'alert_detail.iaqualink_stuck': 'דער פּאַנעל ווײַזט נאָך סערוויס-מאָדוס צום iAqualink, דעריבער קען די iAqualink־אַפּליקאַציע ווײַזן אַלטע ווערטן. שטעלט דעם פּאַנעל אויף Service, דערנאָך אויף Timeout, און דערנאָך אויף Auto. וואַרט 15 סעקונדעס אין יעדן מאָדוס. דאָס לעשט אויס די אויסריכטונג',
         'alert_device.chlorinator': 'כלאָרינאַטאָר',
         'alert_device.heater': 'הייצער',
+        'alert_device.heat_pump': 'היץ־פּאָמפּע',
         'alert_device.chemistry_controller': 'כעמיע-קאָנטראָלער',
         'alert_device.light': 'ליכט',
         'alert_device.pump': 'פּאָמפּע',

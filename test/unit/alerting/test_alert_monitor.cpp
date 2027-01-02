@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -13,10 +14,12 @@
 #include "alerting/alert_condition.h"
 #include "alerting/alert_monitor.h"
 #include "devices/capabilities/comms_reporting.h"
+#include "devices/capabilities/heater_reporting.h"
 #include "interfaces/idevice.h"
 #include "interfaces/ideviceidentifier.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
+#include "kernel/auxillary_devices/heater_report.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
@@ -923,6 +926,7 @@ BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::SaltLow }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::ChlorinatorFault }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::ChlorinatorWarning }], "false");
+	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::HeaterFault }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::SerialCommsLoss }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::TemperatureStale }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::DeviceLostComms }], "false");
@@ -1323,6 +1327,142 @@ BOOST_FIXTURE_TEST_CASE(Test_AlertMonitor_TurningTheSaltCheckOffClearsItsAlert, 
 	Find<Kernel::PreferencesHub>()->AlertSaltLowPpm = 0;
 	monitor.EvaluateSaltLow();
 	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::SaltLow));
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// heater_fault: what a heater or heat pump on the bus reports about itself.
+//=============================================================================
+
+namespace
+{
+	using Kernel::HeaterFaults;
+
+	class StubHeater : public StubDevice, public Devices::Capabilities::HeaterReporting
+	{
+	public:
+		StubHeater(std::uint8_t id, bool is_heat_pump) :
+			StubDevice(CommsDeviceKind::Heater, id),
+			m_IsHeatPump(is_heat_pump)
+		{
+		}
+
+		const std::optional<Kernel::HeaterReport>& Report() const override { return m_Report; }
+		bool IsHeatPump() const override { return m_IsHeatPump; }
+
+		void Faults(std::set<HeaterFaults> faults) { m_Report = Kernel::HeaterReport{ .Faults = std::move(faults) }; }
+		void Silent() { m_Report.reset(); }
+
+	private:
+		bool m_IsHeatPump;
+		std::optional<Kernel::HeaterReport> m_Report;
+	};
+
+	struct HeaterFaultFixture : public DeviceCommsFixture
+	{
+		StubHeater& AddHeater(std::uint8_t id, bool is_heat_pump)
+		{
+			auto device = std::make_unique<StubHeater>(id, is_heat_pump);
+			auto& ref = *device;
+			BOOST_REQUIRE(Find<Kernel::EquipmentHub>()->AddDevice(std::move(device)));
+			return ref;
+		}
+	};
+}
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_AlertMonitor_HeaterFault, HeaterFaultFixture)
+
+// The panel has no entry for this heat pump, and the alert does not need one.
+BOOST_AUTO_TEST_CASE(Fault_RaisesAfterTheDelay_AndClearsWhenItIsGone)
+{
+	auto& heat_pump = AddHeater(0x70, true);
+	Advance(60);
+	heat_pump.Faults({});
+	Advance(60);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::HeaterFault), 0u);
+
+	heat_pump.Faults({ HeaterFaults::LowRefrigerantPressure, HeaterFaults::WaterSensorOpen });
+	Advance(AlertMonitor::HEATER_FAULT_DELAY_SECONDS);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::HeaterFault));
+
+	Advance(10);
+	BOOST_REQUIRE(monitor.IsRaised(ConditionKeys::HeaterFault));
+	BOOST_CHECK_EQUAL(rec.transitions.back().detail, "Heat pump (0x70): Water sensor open, Low refrigerant pressure");
+	BOOST_CHECK_EQUAL(rec.transitions.back().params.dump(), R"({"heaters":[{"faults":["WaterSensorOpen","LowRefrigerantPressure"],"id":"0x70","kind":"heat_pump"}]})");
+
+	Advance(600);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::HeaterFault), 1u);
+
+	heat_pump.Faults({});
+	Advance(10);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::HeaterFault));
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::HeaterFault), 2u);
+}
+
+BOOST_AUTO_TEST_CASE(ShortFault_DoesNotRaise)
+{
+	auto& heater = AddHeater(0x68, false);
+	for (int repeat = 0; repeat < 3; ++repeat)
+	{
+		heater.Faults({ HeaterFaults::PressureSwitch });
+		Advance(20);
+		heater.Faults({});
+		Advance(20);
+	}
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::HeaterFault), 0u);
+}
+
+// Silence does not show that the fault is gone. A fault that is not alerted yet is dropped.
+BOOST_AUTO_TEST_CASE(SilentHeater_KeepsARaisedAlert_ButRaisesNone)
+{
+	auto& heater = AddHeater(0x68, false);
+	heater.Faults({ HeaterFaults::HighLimit });
+	Advance(20);
+	heater.Silent();
+	Advance(600);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::HeaterFault), 0u);
+
+	heater.Faults({ HeaterFaults::HighLimit });
+	Advance(AlertMonitor::HEATER_FAULT_DELAY_SECONDS + 10);
+	BOOST_REQUIRE(monitor.IsRaised(ConditionKeys::HeaterFault));
+
+	heater.Silent();
+	Advance(600);
+	heater.Faults({ HeaterFaults::HighLimit });
+	Advance(10);
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::HeaterFault));
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::HeaterFault), 1u);
+
+	heater.Faults({});
+	Advance(10);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::HeaterFault));
+}
+
+BOOST_AUTO_TEST_CASE(TwoHeaters_TheListIsSentAgainWhenItChanges)
+{
+	auto& gas = AddHeater(0x68, false);
+	auto& heat_pump = AddHeater(0x70, true);
+
+	gas.Faults({ HeaterFaults::HighLimit });
+	heat_pump.Faults({});
+	Advance(AlertMonitor::HEATER_FAULT_DELAY_SECONDS + 10);
+	BOOST_CHECK_EQUAL(rec.transitions.back().detail, "Heater (0x68): High limit");
+
+	heat_pump.Faults({ HeaterFaults::Offline });
+	Advance(AlertMonitor::HEATER_FAULT_DELAY_SECONDS + 10);
+	BOOST_CHECK_EQUAL(rec.transitions.back().detail, "Heater (0x68): High limit; Heat pump (0x70): Offline");
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::HeaterFault), 2u);
+
+	gas.Faults({ HeaterFaults::FieldInterlock });
+	Advance(10);
+	BOOST_CHECK_EQUAL(rec.transitions.back().detail, "Heater (0x68): Field interlock; Heat pump (0x70): Offline");
+
+	gas.Faults({});
+	Advance(10);
+	BOOST_CHECK_EQUAL(rec.transitions.back().detail, "Heat pump (0x70): Offline");
+	BOOST_CHECK(rec.transitions.back().raised);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::HeaterFault), 4u);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

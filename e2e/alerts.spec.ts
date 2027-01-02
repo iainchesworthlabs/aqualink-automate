@@ -53,3 +53,25 @@ test('a silent device is named by its translated kind and its bus address', asyn
   // The locale choice syncs to the server preferences, so restore it for the other tests.
   await page.evaluate(async () => { await (window as any).Alpine.store('i18n').setLocale('en'); });
 });
+
+test('a heater fault is shown in the alerts menu and in the heater card of the dashboard', async ({ page }) => {
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({
+    json: { buttons: [{ id: 'heat-pump', label: 'Heat Pump', device_type: 'Heater', status: 'Enabled', controllable: true }] },
+  }));
+  await page.routeWebSocket('**/ws/equipment', (ws) => {
+    ws.send(connectFrame([{
+      condition: 'heater_fault', state: 'raised', ts: 1700000000,
+      detail: 'Heat pump (0x70): Low refrigerant pressure',
+      params: { heaters: [{ kind: 'heat_pump', id: '0x70', faults: ['LowRefrigerantPressure'] }] },
+    }]));
+    setTimeout(() => ws.send(JSON.stringify({ type: 'AlertTransition', payload: { condition: 'heater_fault', state: 'cleared', ts: 1700000100, detail: '' } })), 4000);
+  });
+
+  await page.goto('/');
+  await expect(page.locator('.heater-fault')).toHaveText('Heater fault: Heat pump (0x70): Low refrigerant pressure');
+  await page.locator('.alerts-bell').click();
+  await expect(page.locator('.alerts-dd-title')).toHaveText('Heater fault');
+  await expect(page.locator('.alerts-dd-detail')).toHaveText('Heat pump (0x70): Low refrigerant pressure');
+
+  await expect(page.locator('.heater-fault')).toBeHidden({ timeout: 10_000 });
+});
