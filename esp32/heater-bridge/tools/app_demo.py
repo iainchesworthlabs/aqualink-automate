@@ -3,6 +3,10 @@
 
     python3 app_demo.py --simulate <heater_bridge_simulator> --app <aqualink-automate>
 
+    python3 app_demo.py --replay <log of bench.py --log> --app <aqualink-automate> [--speed 10]
+
+The second form plays the bytes of an earlier run, such as one with the AquaLink emulator, into the app.
+
 The app only listens, as it does on a link that another heater serves. A recording gives it the equipment of a
 panel. After that, a small panel in this file asks the bridge for heat, and the app hears both sides.
 The three parts of the checks run at the same time, each with its own app and bridge, in less than a minute.
@@ -125,11 +129,20 @@ def free_port():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--simulate", metavar="PROGRAM", required=True, help="heater_bridge_simulator")
+    parser.add_argument("--simulate", metavar="PROGRAM", help="heater_bridge_simulator")
+    parser.add_argument("--replay", metavar="LOG", type=Path, help="play this log of bench.py into the app, without a bridge")
+    parser.add_argument("--speed", type=float, default=10, help="how much faster --replay plays (default: 10)")
+    parser.add_argument("--log", type=Path, help="with --part: write the messages of the link to this file, as bench.py does")
     parser.add_argument("--app", metavar="PROGRAM", required=True, help="aqualink-automate")
     parser.add_argument("--recording", type=Path, default=RECORDING)
     parser.add_argument("--part", choices=[*PARTS, "pages"], help="only this part. pages: no checks, both web pages stay open")
     options = parser.parse_args()
+    if bool(options.simulate) == bool(options.replay):
+        parser.error("give either --simulate or --replay")
+    if options.log and options.part is None:
+        parser.error("--log needs --part")
+    if options.replay:
+        options.part = "replay"
     if options.part is None:
         sys.exit(run_all_parts())
 
@@ -153,6 +166,51 @@ def main():
         app.wait(15)
         folder.cleanup()
     sys.exit(1 if count_failed() else 0)
+
+
+def replay(options, link, heaters):
+    """Plays a log, and compares the app with the last reply each time that the replies stayed the same for a while."""
+    settle_s = 0.4
+    buffer = b""
+    asked = expected = None
+    since = time.monotonic()
+    replies = compared = 0
+    wrong = []
+    seen = set()
+    first = None
+    start = time.monotonic()
+    for line in options.replay.read_text(encoding="utf-8").splitlines():
+        entry = json.loads(line)
+        first = entry["t"] if first is None else first
+        time.sleep(max(0.0, start + (entry["t"] - first) / options.speed - time.monotonic()))
+        data = bytes.fromhex(entry.get("from_panel") or entry.get("to_panel") or "")
+        link.to_app(data)
+        buffer += data
+        while match := re.search(rb"\x10\x02(.*?)\x10\x03", buffer, re.DOTALL):
+            buffer = buffer[match.end():]
+            body = match[1].replace(b"\x10\x00", b"\x10")
+            if (0x12 + sum(body[:-1])) & 0xFF != body[-1]:
+                asked = None
+            elif body[0] == JXI and body[1] == 0x0C:
+                asked = body[2]
+            elif body[0] == 0x00 and body[1] == 0x0D and asked is not None:
+                # Which body the panel asks for, heating, off line, and the fault bits.
+                now = (asked & 0x03, bool(body[2] & 0x08), bool(body[2] & 0x10), body[4])
+                since = since if now == expected else time.monotonic()
+                expected, asked = now, None
+                replies += 1
+                if time.monotonic() - since >= settle_s:
+                    since = time.monotonic()
+                    compared += 1
+                    seen.add(now)
+                    shown = heaters()
+                    for label, bit in (("Pool Heat", 0x01), ("Spa Heat", 0x02)):
+                        found = shown[label].get("heater_running"), len(shown[label].get("heater_faults") or [])
+                        wanted = now[1] and bool(now[0] & bit), now[2] + now[3].bit_count()
+                        if found != wanted:
+                            wrong.append(f"{entry['t'] - first:.1f} s, {label}: app {found}, link {wanted}")
+    check("The log has replies of the heater", replies > 0, f"{replies} replies, {len(seen)} different states compared")
+    check("The app agreed with the link", compared > 0 and not wrong, f"{compared} comparisons, {len(wrong)} wrong. {'; '.join(wrong[:5])}")
 
 
 def run(options, serial, app_url):
@@ -196,7 +254,12 @@ def run(options, serial, app_url):
     expect("The app knows the heaters of the panel", lambda: {"Pool Heat", "Spa Heat"} <= set(heaters()), 20)
     check("It shows no heater report before the bridge answers", has_no_report())
 
-    bridge = Bench(SimulatedBoard(options.simulate), link, None)
+    if options.replay:
+        replay(options, link, heaters)
+        return
+
+    log = options.log.open("w", buffering=1, encoding="utf-8") if options.log else None
+    bridge = Bench(SimulatedBoard(options.simulate), link, log)
     threading.Thread(target=bridge.read_board, daemon=True).start()
     threading.Thread(target=bridge.read_panel, daemon=True).start()
     bridge.ask(COMMAND, b"source usb", COMMAND)
