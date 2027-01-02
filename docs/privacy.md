@@ -15,7 +15,8 @@ and it does not look for updates.
 All of this data stays on the computer that runs the software. The settings control most of it.
 
 - **Pool data.** The software can keep a history of temperatures, water chemistry and equipment operation. The history is off
-  until you give it a file. The software then keeps 90 days, unless you change the number.
+  until you give it a file. The software then keeps the detailed data for 90 days and a summary of each hour for five
+  years, unless you change these numbers.
 - **Schedules, preferences and the equipment list.** The software keeps these in files that you select.
 - **User accounts.** If you enable user accounts, the software keeps the usernames and a protected form of each password.
 - **Logs.** The logs can show the network address of a device that connects, and the username of a person who signs in.
