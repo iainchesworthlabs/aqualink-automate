@@ -414,6 +414,35 @@ namespace
 		CHECK(0 == rig.Out().report.faults);
 	}
 
+	void ANormalStopOfTheHeatPumpIsNoFault()
+	{
+		// The panel does not know the water temperature, so only the heat pump knows that it is ready.
+		Rig rig;
+		rig.controller.Settings({ SpaHeater::HeatPumpOnly, false, 39, 8, 120, 30 });
+		rig.Spa(260, 380);
+		rig.request.water_valid = false;
+		rig.Run(12 * MINUTE);
+		CHECK(rig.heat_pump.IsRunning());
+
+		rig.heat_pump.OwnSetPoint(20.0F);
+		for (int second = 0; second < 1200; ++second)
+		{
+			rig.Run(SECOND);
+			CHECK((0 == rig.Out().report.faults) && (0 == (rig.Out().alerts & Alert::HEAT_PUMP_NOT_RUNNING)));
+		}
+		CHECK(0 != (rig.Out().alerts & Alert::HEAT_PUMP_LIMIT));
+
+		// A heat pump that stops for another reason has 5 minutes to start again.
+		rig.heat_pump.OwnSetPoint(41.0F);
+		rig.Run(12 * MINUTE);
+		CHECK(rig.heat_pump.IsRunning());
+		rig.heat_pump.InjectFault(MockHeatPump::Fault::DoesNotStart);
+		rig.Run(4 * MINUTE);
+		CHECK(0 == rig.Out().report.faults);
+		rig.Run(2 * MINUTE);
+		CHECK(JxiFault::FIELD_INTERLOCK == rig.Out().report.faults);
+	}
+
 	void AHeatPumpThatRunsAgainIsNoFault()
 	{
 		Rig rig;
@@ -713,6 +742,7 @@ int main()
 		{ "GasTakesOverFromAFaultyHeatPump", GasTakesOverFromAFaultyHeatPump },
 		{ "GasHelpsWhenTheHeatPumpIsTooSlow", GasHelpsWhenTheHeatPumpIsTooSlow },
 		{ "APanelSeesAHeaterThatIsSilentOrDoesNotStart", APanelSeesAHeaterThatIsSilentOrDoesNotStart },
+		{ "ANormalStopOfTheHeatPumpIsNoFault", ANormalStopOfTheHeatPumpIsNoFault },
 		{ "AHeatPumpThatRunsAgainIsNoFault", AHeatPumpThatRunsAgainIsNoFault },
 		{ "AProbeAfterAPauseDoesNotRenewTheOldRequest", AProbeAfterAPauseDoesNotRenewTheOldRequest },
 		{ "AnOldRequestDoesNotHeatAfterAPause", AnOldRequestDoesNotHeatAfterAPause },
