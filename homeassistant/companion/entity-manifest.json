@@ -36,6 +36,7 @@
     { "entity_id": "binary_sensor.aqualink_automate_chlorinator_fault", "platform": "binary_sensor", "name": "Chlorinator Fault", "cmps_key": "alert_chlorinator_fault", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_chlorinator_warning", "platform": "binary_sensor", "name": "Chlorinator Warning", "cmps_key": "alert_chlorinator_warning", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_heater_fault", "platform": "binary_sensor", "name": "Heater Fault", "cmps_key": "alert_heater_fault", "condition": "always" },
+    { "entity_id": "binary_sensor.aqualink_automate_spa_not_warming", "platform": "binary_sensor", "name": "Spa Not Warming", "cmps_key": "alert_spa_not_warming", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_salt_low", "platform": "binary_sensor", "name": "Salt Low", "cmps_key": "alert_salt_low", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_service_mode", "platform": "binary_sensor", "name": "Service Mode", "cmps_key": "alert_service_mode", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_timeout_mode", "platform": "binary_sensor", "name": "Timeout Mode", "cmps_key": "alert_timeout_mode", "condition": "always" },

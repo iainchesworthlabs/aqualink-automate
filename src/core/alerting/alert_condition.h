@@ -24,6 +24,7 @@ namespace AqualinkAutomate::Alerting
 		inline constexpr std::string_view ChlorinatorFault{ "chlorinator_fault" };
 		inline constexpr std::string_view ChlorinatorWarning{ "chlorinator_warning" };
 		inline constexpr std::string_view HeaterFault{ "heater_fault" };
+		inline constexpr std::string_view SpaNotWarming{ "spa_not_warming" };
 		inline constexpr std::string_view SaltLow{ "salt_low" };
 		inline constexpr std::string_view ServiceMode{ "service_mode" };
 		inline constexpr std::string_view TimeoutMode{ "timeout_mode" };
@@ -44,11 +45,12 @@ namespace AqualinkAutomate::Alerting
 
 	// The v1 condition catalogue.  Home Assistant discovery iterates this to
 	// register one `binary_sensor` (device_class: problem) per condition.
-	inline constexpr std::array<AlertConditionInfo, 12> AlertConditions
+	inline constexpr std::array<AlertConditionInfo, 13> AlertConditions
 	{ {
 		{ ConditionKeys::ChlorinatorFault,   "Chlorinator Fault" },
 		{ ConditionKeys::ChlorinatorWarning, "Chlorinator Warning" },
 		{ ConditionKeys::HeaterFault,        "Heater Fault" },
+		{ ConditionKeys::SpaNotWarming,      "Spa Not Warming" },
 		{ ConditionKeys::SaltLow,            "Salt Low" },
 		{ ConditionKeys::ServiceMode,        "Service Mode" },
 		{ ConditionKeys::TimeoutMode,        "Timeout Mode" },

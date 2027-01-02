@@ -90,8 +90,8 @@ info:
     sends the same object when its format is `json`. If an alert is still active, the webhook
     sends it again with `"reminder": true`.
 
-    - `condition` is `chlorinator_fault`, `chlorinator_warning`, `heater_fault`, `salt_low`,
-      `service_mode`, `timeout_mode`, `serial_comms_loss`, `temperature_stale`, `device_lost_comms`,
+    - `condition` is `chlorinator_fault`, `chlorinator_warning`, `heater_fault`, `spa_not_warming`,
+      `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `temperature_stale`, `device_lost_comms`,
       `replies_paused`, `panel_clock_wrong`, or `iaqualink_stuck`.
     - `detail` is the description in English. Its text is a stable contract.
     - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
@@ -108,6 +108,10 @@ info:
     address, example: "0x70">, "faults": [<string>] } ]}`. The fault names are the same as in the
     HeaterReport schema. When the list changes, the server sends the alert as `raised` again. If
     the heater stops its reports, the alert stays active.
+
+    `spa_not_warming` occurs when the spa heater is on for 30 minutes and the water of the spa does
+    not become warmer. It stops when the water becomes warmer, or when the heater stops. Its `params`
+    are `{"minutes": <int>}`.
 
     `temperature_stale` occurs when the filter pump operates, but the water temperature of the
     active body is older than `--temperature-staleness-threshold`. It does not occur when the
@@ -2646,9 +2650,10 @@ paths:
 
         The server merges the `ui` object at its top level. For example, `{ui: {locale: "fr"}}`
         changes only `ui.locale`, and `ui.chemistryBands` stays the same. `ui.simple` has the equipment
-        selection of Quick Controls: `{show: {<label>: true}, spaOn: {<label>: true}, spaOff: {<label>: true}, order: [<label>], confirmed: true}`.
+        selection of Quick Controls: `{show: {<label>: true}, spaOn: {<label>: true}, spaOff: {<label>: true}, order: [<label>], confirmed: true, help: {name: <string>, phone: <string>}}`.
         `order` has the labels in the order on the screen. Equipment that is not in it comes last.
-        The key `confirmed` ends the first-time setup of that screen. To delete a `ui.*` key, set it to null.
+        The key `confirmed` ends the first-time setup of that screen. `help` is the person that the help
+        screens tell people to call. To delete a `ui.*` key, set it to null.
       operationId: updatePreferences
       requestBody:
         required: true

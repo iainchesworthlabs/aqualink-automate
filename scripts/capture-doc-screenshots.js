@@ -747,6 +747,18 @@ async function capturePanel(browser) {
     await page.screenshot(png('webui-simple.png'));
     await ctx.close();
   });
+  await shot('webui-simple-help.png', async () => {
+    const { ctx, page } = await openDemo('/#simple');
+    await page.locator('.simple-tile').first().waitFor({ timeout: 20_000 });
+    await page.evaluate(() => Alpine.store('alerts').handleEvent({ type: 'AlertTransition', payload: {
+      condition: 'heater_fault', state: 'raised', ts: Math.floor(Date.now() / 1000), detail: '',
+      params: { heaters: [{ kind: 'heater', id: '0x68', faults: ['PressureSwitch'] }] },
+    } }));
+    await page.locator('.simple-bar button').click({ timeout: 20_000 });
+    await page.waitForTimeout(750);
+    await page.screenshot(png('webui-simple-help.png'));
+    await ctx.close();
+  });
   await shot('arzopa-panel-example-data.png', async () => {
     const { ctx, page } = await openDemo('/#settings', true);
     const card = page.locator('#settings-wall-panel');

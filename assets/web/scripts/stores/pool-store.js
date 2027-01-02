@@ -156,6 +156,9 @@ document.addEventListener('alpine:init', () => {
         // bitfield, so e.g. low salt and high current can both be active at once).
         // chlorinatorHealth above remains the single worst-of-the-set value.
         chlorinatorHealthFlags: [],
+
+        // The HTTP status of the last command that the server refused. Quick Controls sets it to null.
+        refusedStatus: null,
         // WHY the cell is at its current output (backend ChlorinatorGeneratingReason).
         // generating_percent alone is ambiguous: 0% reads as "off or broken" even when the
         // chlorinator is configured, healthy, and simply waiting for the filter pump.
@@ -934,6 +937,7 @@ document.addEventListener('alpine:init', () => {
         // JSON {error|message} or plain text pass through, falling back to
         // the HTTP status text.
         async _readErrorReason(resp) {
+            this.refusedStatus = resp.status;
             try {
                 const text = await resp.text();
                 if (text) {

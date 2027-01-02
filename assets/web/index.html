@@ -1320,7 +1320,7 @@
     </div>
 
     <!-- ====== SERVICE / TIMEOUT MODE BANNER ====== -->
-    <div class="service-banner" x-show="$store.system.isInServiceOrTimeout" x-cloak x-transition.opacity>
+    <div class="service-banner" x-show="$store.system.isInServiceOrTimeout && route !== 'simple'" x-cloak x-transition.opacity>
         <div class="service-banner-inner">
             &#x1F527; <span x-text="$store.system.state === 'TimeoutMode' ? $t('banner.timeout_mode') : $t('banner.service_mode')"></span>
         </div>
@@ -1332,7 +1332,7 @@
     </div>
 
     <!-- ====== NO CONNECTION BANNER ====== -->
-    <div class="service-banner" id="offline-banner" x-show="$store.ws.lost && $store.system.state !== 'Starting'" x-cloak role="status">
+    <div class="service-banner" id="offline-banner" x-show="$store.ws.lost && route !== 'simple' && $store.system.state !== 'Starting'" x-cloak role="status">
         <div class="service-banner-inner">
             <span x-text="$t('banner.offline', { time: $store.pool.lastUpdate ? window.AquaI18n.formatDateTime($store.pool.lastUpdate) : '--' })"></span>
         </div>
@@ -1516,7 +1516,7 @@
     </div>
 
     <!-- ====== SERVICE MODE MODAL ====== -->
-    <div class="modal-overlay" x-show="$store.system.showServiceModal" x-cloak x-transition.opacity
+    <div class="modal-overlay" x-show="$store.system.showServiceModal && route !== 'simple'" x-cloak x-transition.opacity
          role="dialog" aria-modal="true" aria-labelledby="service-modal-title"
          @click.self="$store.system.dismissServiceModal()">
         <div class="modal-content">
@@ -1530,7 +1530,7 @@
 
     <!-- ====== MAIN ====== -->
     <main class="app-container" :class="{ 'commands-disabled': !$store.system.commandsEnabled }"
-          :data-disable-reason="$store.system.disableReason">
+          :data-disable-reason="$store.system.disableReason" x-effect="$store.simple.isOpen = route === 'simple'">
 
         <!-- ====== SIMPLE VIEW ====== -->
         <template x-if="opened.simple">
@@ -1543,12 +1543,85 @@
                         <span x-text="$t('wallpanel.setup')"></span>
                     </button>
                 </template>
-                <span class="simple-lock" x-show="!$store.system.commandsEnabled" x-cloak role="status" x-text="$store.system.disableReason"></span>
+                <span class="simple-lock" x-show="!$store.system.commandsEnabled && !bar && !help" x-cloak role="status" x-text="$store.system.disableReason"></span>
                 <a class="simple-link" href="#dashboard" x-text="$t('simple.all_controls')"></a>
             </div>
 
+            <!-- One fault, or a normal behaviour that looks like a fault -->
+            <div class="simple-bar" x-show="bar" x-cloak :class="'is-' + bar?.level" role="status">
+                <span class="simple-mark" aria-hidden="true"></span>
+                <div class="simple-bar-text">
+                    <div class="simple-bar-title" x-text="bar?.title"></div>
+                    <div class="simple-bar-sub" x-text="bar?.text"></div>
+                </div>
+                <button class="simple-main-btn" x-show="bar?.id" @click="openHelp(bar.id)" x-text="$t('simple.what_to_do')"></button>
+            </div>
+
+            <!-- What a person can safely do, and then who to call. The screen stays until the person closes it. -->
+            <template x-if="help">
+            <section class="simple-help" :class="['is-' + helpScreen?.level, 'is-' + help?.page]" aria-labelledby="simple-help-title">
+                <button class="simple-link simple-back" @click="back()"><span aria-hidden="true">&lsaquo;</span> <span x-text="$t('simple.back')"></span></button>
+                <template x-if="help?.page === 'steps'">
+                <div class="simple-help-main">
+                    <div class="simple-help-head" role="status">
+                        <span class="simple-mark" aria-hidden="true"></span>
+                        <h2 class="simple-help-title" id="simple-help-title" tabindex="-1" x-text="helpScreen?.title"></h2>
+                        <p x-show="helpScreen?.text" x-text="helpScreen?.text"></p>
+                        <template x-if="helpScreen?.picture">
+                            <svg class="simple-skimmer" viewBox="0 0 300 170" role="img" :aria-label="$t('simple.flow_picture')">
+                                <rect class="wall" width="300" height="170" rx="12"/><rect class="edge" width="300" height="26"/><rect class="opening" x="95" y="50" width="110" height="62" rx="6"/>
+                                <path class="water" d="M0 82 Q18 76 37 82 T75 82 T112 82 T150 82 T187 82 T225 82 T262 82 T300 82 V158 Q300 170 288 170 H12 Q0 170 0 158 Z"/>
+                                <path class="line" d="M222 82 H284"/><text x="253" y="70" x-text="$t('simple.water')"></text><text x="150" y="44" x-text="$t('simple.skimmer')"></text>
+                            </svg>
+                        </template>
+                    </div>
+                    <div class="simple-help-card" x-show="helpScreen?.steps.length">
+                        <ol>
+                            <template x-for="(step, index) in helpScreen?.steps" :key="index">
+                                <li><div><div class="simple-help-step" x-text="step.text"></div><div class="simple-help-hint" x-show="step.hint" x-text="step.hint"></div></div></li>
+                            </template>
+                        </ol>
+                        <p class="simple-help-status" role="status" x-show="helpScreen?.status" x-text="helpScreen?.status"></p>
+                        <p class="simple-help-danger" x-show="helpScreen?.gas"><strong x-text="$t('simple.gas_title')"></strong> <span x-text="$t('simple.gas_text')"></span></p>
+                    </div>
+                </div>
+                </template>
+                <template x-if="help?.page === 'contact'">
+                <div class="simple-contact">
+                    <div class="simple-contact-head">
+                        <h2 class="simple-help-title" id="simple-help-title" tabindex="-1" x-text="$t('simple.get_help')"></h2>
+                        <p x-text="$t('simple.get_help_text')"></p>
+                    </div>
+                    <div class="simple-help-card">
+                        <span class="simple-help-hint" x-text="$t('simple.call')"></span>
+                        <span class="simple-contact-name" data-i18n-exempt x-show="contact.name" x-text="contact.name"></span>
+                        <span class="simple-contact-phone" data-i18n-exempt dir="ltr" x-show="contact.phone" x-text="contact.phone"></span>
+                        <span class="simple-contact-name" x-show="!contact.name && !contact.phone" x-text="$t('simple.call_person')"></span>
+                        <span class="simple-help-hint" x-show="!contact.phone" x-text="$t('simple.call_setup')"></span>
+                    </div>
+                    <div class="simple-help-card">
+                        <span class="simple-help-hint" x-text="$t('simple.tell_them')"></span>
+                        <span class="simple-help-step" x-text="help?.tell"></span>
+                        <span class="simple-help-hint" x-text="help && tellDetails"></span>
+                    </div>
+                    <p class="simple-help-danger"><strong x-text="$t('simple.until_title')"></strong> <span x-text="$t('simple.until_text')"></span></p>
+                </div>
+                </template>
+                <div class="simple-help-actions" x-show="help?.page === 'steps'">
+                    <template x-for="(action, index) in helpScreen?.actions" :key="index">
+                        <button class="simple-main-btn" :class="{ 'is-stop': !action.isMain }" :disabled="!!action.isDisabled" @click="action.run()" x-text="action.label"></button>
+                    </template>
+                </div>
+                <div class="simple-help-actions" x-show="help?.page === 'contact'">
+                    <a class="simple-main-btn" x-show="canCall" :href="canCall ? callUrl : null" x-text="$t('simple.call_now')"></a>
+                    <a class="simple-main-btn is-stop" x-show="canCall" :href="canCall && help ? messageUrl : null" x-text="$t('simple.send_message')"></a>
+                    <button class="simple-main-btn" :class="{ 'is-stop': canCall }" @click="closeHelp()" x-text="$t('simple.back_to_pool')"></button>
+                </div>
+            </section>
+            </template>
+
             <!-- First-time setup: what the app found, for the user to confirm -->
-            <template x-if="$store.simple.needsSetup">
+            <template x-if="$store.simple.needsSetup && !help">
             <section class="simple-card simple-setup" aria-labelledby="simple-setup-title">
                 <h2 class="simple-setup-title" id="simple-setup-title" x-text="$t('simple.setup_title')"></h2>
                 <p class="simple-setup-text"><span x-text="foundText"></span> <span x-text="$t('simple.setup_desc')"></span></p>
@@ -1584,7 +1657,7 @@
             </section>
             </template>
 
-            <div class="simple-cards" x-show="!$store.simple.needsSetup" :class="{ 'is-single': !hasSpa }">
+            <div class="simple-cards" x-show="!$store.simple.needsSetup && !help" :class="{ 'is-single': !hasSpa }">
                 <!-- Is the pool good for a swim: the temperature and the water quality -->
                 <section class="simple-card" :class="{ 'is-resting': isPoolResting }" :aria-label="$t(hasPool ? 'common.pool' : 'simple.water')">
                     <h2 class="simple-name" x-text="$t(hasPool ? 'common.pool' : 'simple.water')"></h2>
@@ -1610,6 +1683,8 @@
                             </template>
                             <div class="simple-note" x-show="water.missing.length && water.state !== 'unknown'"
                                  x-text="$t('simple.water_missing', { list: water.missing.join(', ') })"></div>
+                            <button class="simple-water-help" x-show="water.state === 'attention' && !faults.some((fault) => ['flow', 'chlorinator'].includes(fault.id))"
+                                    @click="openHelp('water')" x-text="$t('simple.what_to_do')"></button>
                         </div>
                     </div>
                 </section>
@@ -1672,13 +1747,13 @@
                 </template>
             </div>
 
-            <div class="simple-tiles" x-show="tiles.length > 0 && !$store.simple.needsSetup">
+            <div class="simple-tiles" x-show="tiles.length > 0 && !$store.simple.needsSetup && !help">
                 <template x-for="button in tiles" :key="button.id">
                     <button class="simple-tile" x-data="equipmentButton()"
                             :class="{ active: isActive(button), 'is-busy': cmdState(button) === 'sending' }"
                             :aria-pressed="isActive(button)"
-                            :disabled="!$store.system.commandsEnabled || !$store.auth.can('equipment.control.aux', button.id)"
-                            @click="toggle(button)">
+                            :disabled="!canCommand || !$store.auth.can('equipment.control.aux', button.id)"
+                            @click="pressTile(button)">
                         <svg aria-hidden="true" viewBox="0 0 24 24"><use :href="'#icon-' + iconKey(asTile(button))"></use></svg>
                         <span class="simple-tile-name" x-text="button.display_label || button.label"></span>
                         <span class="simple-tile-state" x-text="statusLabel(button)"></span>
@@ -3910,6 +3985,19 @@
                         <input type="checkbox" class="settings-switch" :checked="$store.simple.startHere"
                                @change="$store.simple.setStartHere($event.target.checked)" :aria-label="$t('simple.start_here')">
                     </label>
+                    <template x-if="$store.simple.canSelect && $store.simple.loaded">
+                        <form class="simple-who" x-data="{ name: $store.simple.choices.help.name, phone: $store.simple.choices.help.phone, saved: false }"
+                              @submit.prevent="saved = await $store.simple.setContact(name, phone)" @input="saved = false">
+                            <div class="settings-toggle-title" x-text="$t('simple.who_to_call')"></div>
+                            <div class="settings-toggle-sub" x-text="$t('simple.who_to_call_sub')"></div>
+                            <div class="simple-who-row">
+                                <label><span x-text="$t('simple.who_name')"></span><input class="settings-input" type="text" maxlength="60" autocomplete="off" x-model="name"></label>
+                                <label><span x-text="$t('simple.who_phone')"></span><input class="settings-input" type="tel" dir="ltr" maxlength="30" autocomplete="off" x-model="phone"></label>
+                                <button type="submit" class="sched-new-btn" x-text="$t('common.save')"></button>
+                                <span class="badge badge-good" role="status" x-show="saved" x-cloak x-text="$t('settings.saved')"></span>
+                            </div>
+                        </form>
+                    </template>
                     <template x-if="$store.simple.canSelect && $store.simple.candidates().length > 0">
                         <div class="simple-choices">
                             <p class="settings-card-desc" x-text="$t('simple.order_desc')"></p>
@@ -4518,6 +4606,7 @@
     <script src="scripts/components/chemistry-settings.js"></script>
     <script src="scripts/components/panel-set-points.js"></script>
     <!-- View scripts -->
+    <script src="scripts/views/simple-help.js"></script>
     <script src="scripts/views/simple-view.js"></script>
     <script src="scripts/views/dashboard-view.js"></script>
     <script src="scripts/views/diagnostics-view.js"></script>
