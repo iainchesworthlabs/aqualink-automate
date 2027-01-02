@@ -241,7 +241,8 @@ BOOST_AUTO_TEST_CASE(MessageOfAHeaterCooldown_TellsThatSomebodySwitchedThePumpOf
 	const auto message_long = [](const std::string& text)
 	{
 		std::vector<uint8_t> payload{ 0x01, 0x01 };
-		payload.append_range(AsBytes(text));
+		const auto text_bytes = AsBytes(text);
+		payload.insert(payload.end(), text_bytes.begin(), text_bytes.end());
 		payload.push_back(0x00);
 		return Build(MessageIds::IAQ_MessageLong, payload);
 	};
