@@ -50,6 +50,9 @@ namespace AqualinkAutomate::Devices
 		// The panel sends the message again and again. Other sources also report the auxillaries, so
 		// act only when a light changes.
 		std::array<std::optional<SerialAdapter::LightState>, RELAYS> m_AppliedLights{};
+
+		// What the controller last sent for each relay, also if the app does not know its auxillary.
+		std::array<bool, RELAYS> m_RelaysOn{};
 	};
 
 }

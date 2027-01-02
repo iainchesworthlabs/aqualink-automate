@@ -104,7 +104,7 @@ BOOST_AUTO_TEST_CASE(Status_ForABankThatThePanelDoesNotHave_AddsNothing)
 
 BOOST_AUTO_TEST_CASE(Diagnostics_ShowTheBoardOnlyWhenItAnswers)
 {
-	AddAuxillary(JandyAuxillaryIds::Aux_B1);
+	// The app shows the relays also before it finds their auxillaries.
 	const auto bank_b = MakeDevice(0x28);
 	Send(0x28, { 0x41, 0x00, 0x00, 0x00, 0x00 });
 	BOOST_CHECK(bank_b.DescribeDiagnostics().is_null());
@@ -113,6 +113,9 @@ BOOST_AUTO_TEST_CASE(Diagnostics_ShowTheBoardOnlyWhenItAnswers)
 	const auto description = bank_b.DescribeDiagnostics();
 	BOOST_CHECK_EQUAL(description["device_id"].get<std::string>(), "0x28");
 	BOOST_CHECK_EQUAL(description["readings"]["relays_on"].dump(), R"(["B1"])");
+
+	Send(0x28, { 0x01, 0x01, 0x00, 0x00, 0x00 });
+	BOOST_CHECK_EQUAL(bank_b.DescribeDiagnostics()["readings"]["relays_on"].dump(), R"(["B2"])");
 }
 
 BOOST_AUTO_TEST_SUITE_END()
