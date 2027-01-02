@@ -10,7 +10,7 @@ const card = (page: Page) => page.locator('#settings-wall-panels');
 
 const report = async (page: Page, values: object = {}) => {
   const answer = await page.request.post('/api/wall-panels/report', {
-    data: { id: ID, version: '0.0.1-rc.9', phase: 'idle', percent: 0, problem: '', handled: '', ...values },
+    data: { id: ID, version: '0.0.0-beta.1', phase: 'idle', percent: 0, problem: '', handled: '', ...values },
   });
   expect(answer.status()).toBe(200);
   return (await answer.json()).upgrade;
@@ -20,7 +20,7 @@ test('a person upgrades an old wall panel from Settings', async ({ page }) => {
   const version = (await (await page.request.get('/api/version')).json()).software_version.version;
   expect(await report(page)).toBeNull();
   await page.goto('/#settings');
-  await expect(card(page)).toContainText('0.0.1-rc.9');
+  await expect(card(page)).toContainText('0.0.0-beta.1');
   await expect(card(page)).toContainText('Older than the app');
 
   await card(page).getByRole('button', { name: `Upgrade to ${version}` }).click();
@@ -44,7 +44,7 @@ test('a person upgrades an old wall panel from Settings', async ({ page }) => {
 test('a person names a panel, and cannot lock the address that they use', async ({ page }) => {
   await report(page);
   await page.goto('/#settings');
-  const row = card(page).locator('.wall-panel-row').filter({ hasText: '0.0.1-rc.9' });
+  const row = card(page).locator('.wall-panel-row').filter({ hasText: '0.0.0-beta.1' });
   await expect(row).toContainText('127.0.0.1');
   await row.getByRole('button', { name: 'Rename' }).click();
   await card(page).getByRole('textbox').locator('visible=true').fill('Gym');
