@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "devices/capabilities/actuation_types.h"
 #include "kernel/panel_set_point.h"
@@ -16,6 +17,12 @@ namespace AqualinkAutomate::Devices::IAQ
 
 	// The page with the freeze protection set point.
 	inline constexpr uint8_t FREEZE_PROTECTION_PAGE_ID{ 0x11 };
+
+	// The page with the two set points of a panel with one body of water.
+	inline constexpr uint8_t ONE_BODY_SET_POINTS_PAGE_ID{ 0x39 };
+
+	// The value in the button for the second set point, such as "Temp2?60". None for other buttons.
+	std::optional<int> SecondPoolDegrees(std::string_view button_name);
 
 	// Changes a temperature in the settings of the panel through the pages of the AqualinkTouch:
 	//
