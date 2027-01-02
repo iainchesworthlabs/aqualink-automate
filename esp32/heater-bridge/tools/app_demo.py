@@ -56,6 +56,39 @@ def frames_of(recording):
             yield part
 
 
+class HeaterReports:
+    """Reads what the JXi tells the panel: for each body of water, if it heats and how many faults it has."""
+
+    def __init__(self):
+        self.buffer = b""
+        self.asked = None
+
+    def push(self, data):
+        self.buffer += data
+        while match := re.search(rb"\x10\x02(.*?)\x10\x03", self.buffer, re.DOTALL):
+            self.buffer = self.buffer[match.end():]
+            body = match[1].replace(b"\x10\x00", b"\x10")
+            if (0x12 + sum(body[:-1])) & 0xFF != body[-1]:
+                self.asked = None
+            elif body[0] == JXI and body[1] == 0x0C:
+                self.asked = body[2]
+            elif body[0] == 0x00 and body[1] == 0x0D and self.asked is not None:
+                faults = bool(body[2] & 0x10) + body[4].bit_count()
+                heats = bool(body[2] & 0x08)
+                yield {label: (heats and bool(self.asked & bit), faults) for label, bit in (("Pool Heat", 0x01), ("Spa Heat", 0x02))}
+                self.asked = None
+
+
+def start_app(program, serial_port, app_port, folder):
+    """Starts the app. It listens on the given port, and cannot send."""
+    with (Path(folder) / "app.log").open("w") as log_file:
+        return subprocess.Popen(
+            [str(Path(program).resolve()), "--remote-serial-port", f"127.0.0.1:{serial_port}", "--rawtcp",
+             "--jandy-disable-emulation", "--disable-https", "--address", "127.0.0.1", "--http-port", str(app_port),
+             "--settings-file", f"{folder}/settings.conf", "--schedules-file", f"{folder}/schedules.json"],
+            cwd=folder, stdout=log_file, stderr=subprocess.STDOUT)
+
+
 class Link:
     """One pair of wires: each byte of the panel and of the bridge goes to the app too."""
 
@@ -154,13 +187,7 @@ def main():
     app_port = free_port()
     app_url = f"http://127.0.0.1:{app_port}"
     folder = tempfile.TemporaryDirectory()
-    log = Path(folder.name) / "app.log"
-    with log.open("w") as log_file:
-        app = subprocess.Popen(
-            [str(Path(options.app).resolve()), "--remote-serial-port", f"127.0.0.1:{serial.getsockname()[1]}", "--rawtcp",
-             "--jandy-disable-emulation", "--disable-https", "--address", "127.0.0.1", "--http-port", str(app_port),
-             "--settings-file", f"{folder.name}/settings.conf", "--schedules-file", f"{folder.name}/schedules.json"],
-            cwd=folder.name, stdout=log_file, stderr=subprocess.STDOUT)
+    app = start_app(options.app, serial.getsockname()[1], app_port, folder.name)
     try:
         run(options, serial, app_url)
         print(f"{options.part}: {count_failed()} failed", flush=True)
@@ -177,8 +204,8 @@ def replay(options, link, heaters):
         heater = heaters()[label]
         return heater.get("heater_running"), len(heater.get("heater_faults") or [])
 
-    buffer = b""
-    asked = last = None
+    reports = HeaterReports()
+    last = None
     replies = 0
     wrong = []
     changes = []
@@ -191,31 +218,19 @@ def replay(options, link, heaters):
         time.sleep(max(0.0, start + (entry["t"] - first) / options.speed - time.monotonic()))
         data = bytes.fromhex(entry.get("from_panel") or entry.get("to_panel") or "")
         link.to_app(data)
-        buffer += data
-        while match := re.search(rb"\x10\x02(.*?)\x10\x03", buffer, re.DOTALL):
-            buffer = buffer[match.end():]
-            body = match[1].replace(b"\x10\x00", b"\x10")
-            if (0x12 + sum(body[:-1])) & 0xFF != body[-1]:
-                asked = None
-            elif body[0] == JXI and body[1] == 0x0C:
-                asked = body[2]
-            elif body[0] == 0x00 and body[1] == 0x0D and asked is not None:
-                replies += 1
-                faults = bool(body[2] & 0x10) + body[4].bit_count()
-                heats = bool(body[2] & 0x08)
-                wanted = {label: (heats and bool(asked & bit), faults) for label, bit in (("Pool Heat", 0x01), ("Spa Heat", 0x02))}
-                asked = None
-                # The app adds the heater when it hears the first request, so it misses the first reply.
-                if wanted == last or replies == 1:
-                    continue
-                last = wanted
-                changes.append(wanted)
-                paused_at = time.monotonic()
-                while (found := {label: shown(label) for label in wanted}) != wanted and time.monotonic() - paused_at < 2:
-                    time.sleep(0.02)
-                if found != wanted:
-                    wrong.append(f"{entry['t'] - first:.1f} s: app {found}, link {wanted}")
-                start += time.monotonic() - paused_at
+        for wanted in reports.push(data):
+            replies += 1
+            # The app adds the heater when it hears the first request, so it misses the first reply.
+            if wanted == last or replies == 1:
+                continue
+            last = wanted
+            changes.append(wanted)
+            paused_at = time.monotonic()
+            while (found := {label: shown(label) for label in wanted}) != wanted and time.monotonic() - paused_at < 2:
+                time.sleep(0.02)
+            if found != wanted:
+                wrong.append(f"{entry['t'] - first:.1f} s: app {found}, link {wanted}")
+            start += time.monotonic() - paused_at
     different = len({str(change) for change in changes})
     check("The log has replies of the heater", replies > 0, f"{replies} replies")
     check("The app agreed with the link after each change", bool(changes) and not wrong,

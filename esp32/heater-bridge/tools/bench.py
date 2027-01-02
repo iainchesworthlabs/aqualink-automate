@@ -13,6 +13,7 @@ NEVER give the port of the real pool link to --panel. The tool accepts only the 
 import argparse
 import json
 import queue
+import socket
 import subprocess
 import sys
 import threading
@@ -96,7 +97,37 @@ class SimulatedBoard:
         self.process.stdin.write(data)
 
 
+class Listeners:
+    """Gives a copy of the link to each program that connects. What these programs send is never read."""
+
+    def __init__(self, port):
+        self.server = socket.create_server(("127.0.0.1", port))
+        self.queues = []
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        while True:
+            client = self.server.accept()[0]
+            waiting = queue.Queue()
+            self.queues.append(waiting)
+            threading.Thread(target=self.serve, args=(client, waiting), daemon=True).start()
+
+    def serve(self, client, waiting):
+        # A thread for each program, so that a slow one cannot delay the link.
+        try:
+            while True:
+                client.sendall(waiting.get())
+        except OSError:
+            self.queues.remove(waiting)
+
+    def write(self, data):
+        for waiting in list(self.queues):
+            waiting.put(data)
+
+
 class Bench:
+    listeners = None
+
     def __init__(self, board, panel, log):
         self.board = board
         self.panel = panel
@@ -122,6 +153,8 @@ class Bench:
                 if channel == BUS:
                     if self.panel:
                         self.panel.write(payload)
+                    if self.listeners:
+                        self.listeners.write(payload)
                     self.note("to_panel", payload.hex(" "))
                 elif channel == STATE:
                     self.state = payload
@@ -135,6 +168,8 @@ class Bench:
             if data:
                 for start in range(0, len(data), 256):
                     self.send(BUS, data[start : start + 256])
+                if self.listeners:
+                    self.listeners.write(data)
                 self.note("from_panel", data.hex(" "))
 
     def ask(self, channel, payload, answer_channel, until_empty=False):
@@ -210,6 +245,7 @@ def main():
     parser.add_argument("--simulate", metavar="PROGRAM", help="use the simulator instead of a board")
     parser.add_argument("--panel", help="port that the AquaLink emulator can be reached on")
     parser.add_argument("--panel-allowed", default="COM5", help=argparse.SUPPRESS)
+    parser.add_argument("--listen-port", type=int, help="give a copy of the link to programs on this PC, such as app_live.py")
     parser.add_argument("--web-port", type=int, default=8090)
     parser.add_argument("--log", type=Path, help="write all messages of the link to this file")
     options = parser.parse_args()
@@ -230,6 +266,7 @@ def main():
     board = SimulatedBoard(options.simulate) if options.simulate else SerialBoard(options.board, options.serial_number)
     log = options.log.open("a", buffering=1, encoding="utf-8") if options.log else None
     bench = Bench(board, panel, log)
+    bench.listeners = Listeners(options.listen_port) if options.listen_port else None
     threading.Thread(target=bench.read_board, daemon=True).start()
     if panel:
         threading.Thread(target=bench.read_panel, daemon=True).start()
