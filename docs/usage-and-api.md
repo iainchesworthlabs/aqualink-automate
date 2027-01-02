@@ -351,13 +351,15 @@ the program of the pump, unless you marked it as a filtration run.
 The app does not start the run, and it obeys a person:
 
 - If you switch the pump off in the app, it stays off until the next run.
+- If you switch the pump off in the iAqualink app while a heater cools down, it also stays off. The
+  panel answers with "Pump will remain on during heater cool down.", and the app reads this message.
 - If the pump stops and there is no cause from a heater, the app thinks that a person did it.
   The pump stays off until the next run.
 - In Service or Timeout mode, the app does not switch the pump.
 
-> **CAUTION:** If you switch the pump off at the panel while a heater cools down, the app cannot
-> see the difference, and it can switch the pump on again. Use the app to switch it off. Before
-> you do work on the pump, set the panel to Service mode and disconnect the power.
+> **CAUTION:** If the panel sends no such message, the app cannot see that a person switched the
+> pump off during a cooldown, and it can switch the pump on again. Use this app to switch it off.
+> Before you do work on the pump, set the panel to Service mode and disconnect the power.
 
 If you change the program at the panel, read the programs again on the Schedules page, and set the
 mark again.

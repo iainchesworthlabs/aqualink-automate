@@ -29,6 +29,10 @@ namespace AqualinkAutomate::Devices
 		// The titles that the panel shows to an iAqualink in service mode and timeout mode.
 		constexpr std::string_view SERVICE_PAGE_TITLE{ "Service Mode" };
 		constexpr std::string_view TIMEOUT_PAGE_TITLE{ "Timeout Mode" };
+
+		// The panel answers a person with this message. It does not show it when it stops the pump by itself
+		// (RS-8 Combo REV T, 30 December 2026 and 2 January 2027).
+		constexpr std::string_view PUMP_HELD_BY_COOLDOWN_MESSAGE{ "Pump will remain on during heater cool down" };
 	}
 	// unnamed namespace
 
@@ -423,6 +427,12 @@ namespace AqualinkAutomate::Devices
 		if (!msg.Text().empty())
 		{
 			LogInfo(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): The panel shows the message '{}'", DeviceId(), msg.Text()); });
+		}
+
+		// In spa mode, the person can have switched spa mode off, and not the pump.
+		if ((nullptr != m_DataHub) && msg.Text().contains(PUMP_HELD_BY_COOLDOWN_MESSAGE) && !m_DataHub->SpaMode())
+		{
+			m_DataHub->NoteFilterPumpCommandedOff();
 		}
 
 		ProcessControllerUpdates();

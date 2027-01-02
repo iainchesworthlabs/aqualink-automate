@@ -88,7 +88,8 @@ decides who did it:
 
 | Sign | Decision |
 |---|---|
-| The app sent a command to switch the pump off | A person. The pump stays off until the next run. |
+| The app sent a command to switch the pump off, not more than 15 minutes before | A person. The pump stays off until the next run. |
+| The panel sent an iAqualink address the message "Pump will remain on during heater cool down.", not more than 15 minutes before and not in spa mode | A person, at a controller of the panel. The pump stays off until the next run. |
 | No pool heat or solar heat is enabled, and no program of a heater has just started or ended | A person. This includes "All Off". |
 | A heater cooldown or a check of the water temperature was in progress (`DataHub::PanelActivity`) | The panel |
 | A heater changed at the time of one of its programs, not more than 3 minutes before | The panel |
@@ -103,6 +104,10 @@ a different pump program is active, or if a person switched the pump on with the
 The controller gives its programs no identity, so a mark contains the device, the days, and the
 times. `SchedulerService` keeps the marks in the schedules file. A version of the app that does not
 know them keeps them in the file.
+
+On an RS-8 Combo REV T, the panel sent the cooldown message when a person switched the pump off in the
+iAqualink app (2 January 2027). It did not send it when it stopped the pump by itself (30 December
+2026). No recording shows it after a press at the OneTouch.
 
 The history of an RS-8 Combo REV T shows why this is necessary: in December 2026, a program of 4 hours
 gave between 1 hour 35 minutes and 3 hours 5 minutes of filtration.
