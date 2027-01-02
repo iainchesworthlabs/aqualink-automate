@@ -44,6 +44,12 @@ namespace HeaterBridge
 
 		if (COMMAND_PROBE == frame.command)
 		{
+			// A panel that comes back starts with a probe. What it wanted before the pause is void.
+			if ((now_ms - m_LastRequestMs) >= PANEL_TIMEOUT_MS)
+			{
+				m_Request = {};
+			}
+
 			m_LastFrameMs = now_ms;
 			++m_Requests;
 
@@ -57,6 +63,7 @@ namespace HeaterBridge
 		}
 
 		m_LastFrameMs = now_ms;
+		m_LastRequestMs = now_ms;
 		++m_Requests;
 
 		const uint8_t flags = frame.data[0];

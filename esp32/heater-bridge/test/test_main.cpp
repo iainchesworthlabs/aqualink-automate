@@ -410,6 +410,40 @@ namespace
 		CHECK(rig.heat_pump.IsRunning() && !rig.Out().gas_demand && (0 == rig.Out().alerts));
 	}
 
+	void AProbeAfterAPauseDoesNotRenewTheOldRequest()
+	{
+		JandyFrameDecoder decoder;
+		JxiDevice device;
+		HeatController controller(0);
+		const std::array<uint8_t, 5> wants_heat{ 0x0C, 0x1E, 26, 38, 22 };
+		const std::array<uint8_t, 1> probe{ 0x00 };
+		const auto receive = [&](std::span<const uint8_t> payload, uint64_t now_ms)
+		{
+			for (const auto& frame : Decode(decoder, Bytes(EncodeFrame(0x68, payload))))
+			{
+				device.OnFrame(frame, {}, now_ms);
+			}
+			return controller.Update({ now_ms, device.PanelIsAlive(now_ms), device.Request(), { .responding = true }, { .responding = true } });
+		};
+
+		uint64_t now_ms = 0;
+		for (; now_ms < (6 * MINUTE); now_ms += SECOND)
+		{
+			receive(wants_heat, now_ms);
+		}
+		CHECK(controller.Outputs().heat_pump_contact && controller.Outputs().gas_demand);
+
+		// A probe between two requests changes nothing.
+		CHECK(receive(probe, now_ms).heat_pump_contact);
+
+		// The pause is longer than the restart wait, so that wait does not hide an old request.
+		controller.Update({ now_ms + (11 * SECOND), false, device.Request(), { .responding = true }, { .responding = true } });
+		now_ms += 7 * MINUTE;
+		const auto after = receive(probe, now_ms);
+		CHECK(device.PanelIsAlive(now_ms) && !after.heat_pump_contact && !after.gas_demand);
+		CHECK(receive(wants_heat, now_ms + SECOND).heat_pump_contact);
+	}
+
 	void AnOldRequestDoesNotHeatAfterAPause()
 	{
 		// The panel takes its own relay back when nobody answers, so both could heat at once.
@@ -655,6 +689,7 @@ int main()
 		{ "GasTakesOverFromAFaultyHeatPump", GasTakesOverFromAFaultyHeatPump },
 		{ "GasHelpsWhenTheHeatPumpIsTooSlow", GasHelpsWhenTheHeatPumpIsTooSlow },
 		{ "AHeatPumpThatRunsAgainIsNoFault", AHeatPumpThatRunsAgainIsNoFault },
+		{ "AProbeAfterAPauseDoesNotRenewTheOldRequest", AProbeAfterAPauseDoesNotRenewTheOldRequest },
 		{ "AnOldRequestDoesNotHeatAfterAPause", AnOldRequestDoesNotHeatAfterAPause },
 		{ "GasHeatsAloneAboveTheLimitOfTheHeatPump", GasHeatsAloneAboveTheLimitOfTheHeatPump },
 		{ "HeatPumpTakesOverFromFaultyGas", HeatPumpTakesOverFromFaultyGas },

@@ -4,7 +4,7 @@
     python emulator_demo.py --emulator-scripts E:\\wt\\emu-unseen-equipment\\scripts
 
 Start bench.py with --panel COM5 first, and then the emulator (up68.sh in the folder above).
-The mock heaters run 10 times faster; the panel runs at its normal speed. Takes about 20 minutes, or 15 with
+The mock heaters run 10 times faster; the panel runs at its normal speed. Takes about 30 minutes, or 25 with
 --skip-faults.
 """
 
@@ -196,6 +196,24 @@ def main():
     asks = board.wait_for(lambda app: app["panel"]["heat_wanted"], 600)
     check("The panel asks for heat again when it is cold", asks is not None, seconds(asks))
     check("Both heaters run again when it is cold", asks is not None and board.wait_for(both_heat, 120) is not None)
+
+    print("--- The board stops answering for 7 minutes, and the spa goes off in that time", flush=True)
+    board.send("answer 0")
+    check("Both contacts open", board.wait_for(both_off, 5) is not None)
+    time.sleep(20)
+    hl.eq()
+    hl.ui.go("Spa  ")
+    time.sleep(400)
+    print("    panel:", hl.page(), flush=True)
+    back_at = board.state()["app"]["now_s"]
+    board.send("answer 1")
+    time.sleep(45)
+    app = board.state()["app"]
+    switched_on = [code for at, code in app["events"] if at >= back_at and code in ("heat_pump_on", "gas_on")]
+    check("The panel is back", app["panel"]["alive"])
+    check("Nothing heats on the request from before the pause", not switched_on and both_off(app), " ".join(switched_on))
+    hl.on("Spa ")
+    check("Both heaters run in the new spa session", board.wait_for(both_heat, 420) is not None)
 
     print("--- Spa off while it heats", flush=True)
     hl.eq()

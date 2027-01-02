@@ -61,6 +61,7 @@ namespace HeaterBridge
 	private:
 		PanelRequest m_Request{};
 		uint64_t m_LastFrameMs{ 0 };
+		uint64_t m_LastRequestMs{ 0 };
 		uint32_t m_Requests{ 0 };
 	};
 
