@@ -53,7 +53,7 @@ namespace AqualinkAutomate::Devices
 		auto relays_on = nlohmann::json::array();
 		for (std::size_t relay = 0; relay < RELAYS; ++relay)
 		{
-			if (SerialAdapter::LightState::On == m_AppliedLights[relay])
+			if (m_RelaysOn[relay])
 			{
 				relays_on.push_back(std::format("{}{}", static_cast<char>('A' + index), relay + 1));
 			}
@@ -86,7 +86,14 @@ namespace AqualinkAutomate::Devices
 		for (std::size_t relay = 0; relay < RELAYS; ++relay)
 		{
 			const auto light = picture->At(static_cast<std::uint8_t>(FIRST_RELAY_LIGHT + relay));
-			if ((SerialAdapter::LightState::Flashing == light) || (m_AppliedLights[relay] == light))
+			if (SerialAdapter::LightState::Flashing == light)
+			{
+				continue;
+			}
+
+			m_RelaysOn[relay] = (SerialAdapter::LightState::On == light);
+
+			if (m_AppliedLights[relay] == light)
 			{
 				continue;
 			}
