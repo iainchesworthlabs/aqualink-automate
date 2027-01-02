@@ -5,12 +5,16 @@ usage: touchmap.py <file with the matrix>
 
 Near the edges the touch controller reports a finger too far out, also outside the screen, and then the window
 never gets the touch. This program takes the touches of the controller, corrects them and sends them on as a second
-touch device, "panel touch". When the program ends, the controller works again on its own.
+touch device, "panel touch", which has only one finger: see fingers.py. When the program ends, the controller works again on its own.
 """
+import select
 import sys
+import time
 
 import evdev
 from evdev import AbsInfo, UInput, ecodes as e
+
+from fingers import Fingers, Record
 
 NAME = "panel touch"
 WIDTH, HEIGHT = 1920, 1080
@@ -62,57 +66,66 @@ def main(file):
     axes = dict(device.capabilities()[e.EV_ABS])
     size = axes[e.ABS_MT_POSITION_X].max + 1, axes[e.ABS_MT_POSITION_Y].max + 1
     device.grab()
-    fingers = axes[e.ABS_MT_SLOT].max + 1
+    count = axes[e.ABS_MT_SLOT].max + 1
     x, y = AbsInfo(0, 0, WIDTH - 1, 0, 0, 5), AbsInfo(0, 0, HEIGHT - 1, 0, 0, 5)
     out = UInput({e.EV_KEY: [e.BTN_TOUCH], e.EV_ABS: [
-        (e.ABS_X, x), (e.ABS_Y, y), (e.ABS_MT_SLOT, AbsInfo(0, 0, fingers - 1, 0, 0, 0)),
+        (e.ABS_X, x), (e.ABS_Y, y), (e.ABS_MT_SLOT, AbsInfo(0, 0, 0, 0, 0, 0)),
         (e.ABS_MT_TRACKING_ID, AbsInfo(0, 0, 65535, 0, 0, 0)), (e.ABS_MT_POSITION_X, x), (e.ABS_MT_POSITION_Y, y),
     ]}, name=NAME, input_props=[e.INPUT_PROP_DIRECT])
-    print("corrects %s, range %s, %d fingers" % (device.name, size, fingers), flush=True)
+    print("corrects %s, range %s, %d fingers" % (device.name, size, count), flush=True)
 
-    # The controller reports a value only when it changes, so each slot keeps its last position.
-    raw = [[0, 0] for _ in range(fingers)]
-    down, changed, lost = {}, {}, False
-    slot, touching, degrees = 0, False, 0
-    for event in device.read_loop():
-        if event.type == e.EV_ABS and event.code == e.ABS_MT_SLOT:
-            slot = event.value
-        elif event.type == e.EV_ABS and event.code in (e.ABS_MT_POSITION_X, e.ABS_MT_POSITION_Y):
-            raw[slot][event.code == e.ABS_MT_POSITION_Y] = event.value
-            changed.setdefault(slot, None)
-        elif event.type == e.EV_ABS and event.code == e.ABS_MT_TRACKING_ID:
-            changed[slot] = event.value
-        elif event.type == e.EV_SYN and event.code == e.SYN_DROPPED:
-            lost = True
-        elif event.type == e.EV_SYN and event.code == e.SYN_REPORT:
-            if lost:
+    # The controller reports a value only when it changes, so each finger keeps its last position.
+    raw = [[0, 0] for _ in range(count)]
+    present, moved, real, record = {}, set(), Fingers(), Record()
+    slot, degrees, number = device.absinfo(e.ABS_MT_SLOT).value, 0, 0
+
+    def place(finger):
+        return turned(corrected(raw[finger], size, matrix), degrees)
+
+    def position(finger):
+        x, y = place(finger)
+        for code, value in ((e.ABS_MT_POSITION_X, x), (e.ABS_MT_POSITION_Y, y), (e.ABS_X, x), (e.ABS_Y, y)):
+            out.write(e.EV_ABS, code, value)
+
+    def report():
+        nonlocal degrees, number
+        send, ended = real.step(time.monotonic(), present)
+        for what, finger in send:
+            if what == "down":
+                degrees, number = rotation(), (number + 1) % 65536
+            out.write(e.EV_ABS, e.ABS_MT_TRACKING_ID, number if what == "down" else -1)
+            if what == "down":
+                position(finger)
+            out.write(e.EV_KEY, e.BTN_TOUCH, int(what == "down"))
+            out.syn()
+        if not send and real.active and real.active[0] in moved:
+            position(real.active[0])
+            out.syn()
+        moved.clear()
+        for finger, seconds, used in ended:
+            record.add(place(finger), seconds, used)
+
+    while True:
+        if not select.select([device], [], [], real.wait(time.monotonic()))[0]:
+            report()
+            continue
+        for event in device.read():
+            if event.type == e.EV_ABS and event.code == e.ABS_MT_SLOT:
+                slot = event.value
+            elif event.type == e.EV_ABS and event.code in (e.ABS_MT_POSITION_X, e.ABS_MT_POSITION_Y):
+                raw[slot][event.code == e.ABS_MT_POSITION_Y] = event.value
+                moved.add(slot)
+            elif event.type == e.EV_ABS and event.code == e.ABS_MT_TRACKING_ID:
+                if event.value == -1:
+                    present.pop(slot, None)
+                else:
+                    present[slot] = event.value
+            elif event.type == e.EV_SYN and event.code == e.SYN_DROPPED:
                 # Some events are missing, so lift all fingers. The next touch is correct again.
-                changed, lost = {number: -1 for number in down}, False
-            if not down:
-                degrees = rotation()
-            for number, identity in changed.items():
-                if identity is None and number not in down:
-                    continue
-                out.write(e.EV_ABS, e.ABS_MT_SLOT, number)
-                if identity == -1:
-                    if down.pop(number, None) is not None:
-                        out.write(e.EV_ABS, e.ABS_MT_TRACKING_ID, -1)
-                    continue
-                if identity is not None:
-                    down[number] = identity
-                    out.write(e.EV_ABS, e.ABS_MT_TRACKING_ID, identity)
-                place = turned(corrected(raw[number], size, matrix), degrees)
-                out.write(e.EV_ABS, e.ABS_MT_POSITION_X, place[0])
-                out.write(e.EV_ABS, e.ABS_MT_POSITION_Y, place[1])
-                if number == min(down):
-                    out.write(e.EV_ABS, e.ABS_X, place[0])
-                    out.write(e.EV_ABS, e.ABS_Y, place[1])
-            if bool(down) != touching:
-                touching = bool(down)
-                out.write(e.EV_KEY, e.BTN_TOUCH, int(touching))
-            if changed:
-                out.syn()
-            changed = {}
+                present.clear()
+                slot = device.absinfo(e.ABS_MT_SLOT).value
+            elif event.type == e.EV_SYN and event.code == e.SYN_REPORT:
+                report()
 
 
 if __name__ == "__main__":

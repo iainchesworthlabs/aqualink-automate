@@ -26,7 +26,7 @@ section { background: var(--card); border-radius: 18px; padding: 24px; margin-to
 .good { color: var(--good); } .bad { color: var(--bad); }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button { font: inherit; color: inherit; background: var(--button); border: 0; border-radius: 14px; min-height: 68px; padding: 0 28px; }
-button:active { background: var(--pressed); }
+button:active, .keys .held { background: var(--pressed); }
 button:disabled { opacity: .45; }
 button.main { background: var(--main); color: #fff; }
 .buttons { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 18px; }
@@ -72,10 +72,14 @@ progress { width: 100%; height: 14px; margin: 18px 0 0; accent-color: var(--good
 .brightness { display: flex; align-items: center; margin-inline-start: auto; } .brightness button { width: 76px; padding: 0; font-size: 28px; } .brightness span { width: 92px; text-align: center; }
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; } .grid .choice { margin: 0; } .choice { position: relative; } .choice[aria-pressed=true]::after { content: '\2713'; position: absolute; inset-block-start: 14px; inset-inline-end: 20px; color: var(--good); font-weight: 700; }
 #zones-list { display: grid; grid-template-columns: repeat(3, 1fr); }
+.target { position: fixed; width: 84px; height: 84px; margin: -42px; border-radius: 50%; border: 6px solid var(--main); } .target::after { content: ''; position: absolute; inset: 30px; border-radius: 50%; background: var(--main); }
+.spot { position: fixed; width: 28px; height: 28px; margin: -14px; border-radius: 50%; background: var(--good); pointer-events: none; } .spot.false { background: var(--bad); border-radius: 4px; }
+#touch { position: relative; z-index: 1; } #touch p { min-height: 102px; }
 .shape { display: inline-block; vertical-align: middle; width: 54px; height: 34px; margin-inline-end: 22px; border: 3px solid currentColor; border-radius: 5px; border-top-width: 10px; }
 @media (max-width: 1000px) { .groups { grid-template-columns: minmax(0, 1fr); } .item { min-height: 76px; } #zones-list { grid-template-columns: repeat(2, 1fr); } }
 .last { justify-content: space-between; margin-top: 28px; }
 .keys { margin-top: 18px; display: grid; gap: 8px; }
+.keys button { touch-action: none; }
 .keys div { display: flex; gap: 8px; justify-content: center; }
 .keys button { flex: 1 1 0; min-width: 0; padding: 0; font-size: 28px; }
 .keys .wide { flex-grow: 1.8; font-size: 22px; } .keys .space { flex-grow: 6; }
@@ -125,7 +129,7 @@ progress { width: 100%; height: 14px; margin: 18px 0 0; accent-color: var(--good
       </section>
       <section>
         <h2 data-t="setup.maintenance"></h2>
-        <button class="item" id="calibrate"><span data-t="setup.calibrate"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="item" id="setup-touch"><span data-t="setup.touch"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <button class="item" id="guide-again"><span data-t="setup.again"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <button class="item" id="setup-tracy"><span data-t="setup.tracy"></span><span class="value" id="tracy"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </section>
@@ -211,6 +215,13 @@ progress { width: 100%; height: 14px; margin: 18px 0 0; accent-color: var(--good
     <div class="buttons"><button data-home data-t="button.back"></button></div>
   </div>
 
+  <div id="touch" hidden>
+    <h1 data-t="setup.touch"></h1>
+    <p id="touch-text" role="status"></p>
+    <div class="buttons last"><button data-home data-t="button.back"></button><button id="touch-again" data-t="touch.again" hidden></button><button id="calibrate" data-t="setup.calibrate"></button></div>
+    <div id="touch-marks"></div>
+  </div>
+
   <div id="confirm" hidden>
     <h1 id="confirm-title"></h1>
     <p id="confirm-text"></p>
@@ -284,7 +295,7 @@ async function ask(path, data) {
 
 function show(name) {
   view = name;
-  for (const id of ['guide', 'home', 'options', 'languages', 'list', 'zones', 'entry', 'trust', 'upgrade', 'confirm']) $(id).hidden = id !== name;
+  for (const id of ['guide', 'home', 'options', 'languages', 'list', 'zones', 'entry', 'trust', 'upgrade', 'touch', 'confirm']) $(id).hidden = id !== name;
   scrollTo(0, 0);
 }
 
@@ -544,9 +555,24 @@ function key(label, press, kind) {
   const button = document.createElement('button');
   button.textContent = label; button.type = 'button';
   if (kind) button.className = kind;
-  button.onpointerdown = (event) => { event.preventDefault(); press(); };
+  presses.set(button, press);
   return button;
 }
+
+// A key operates when the finger leaves it, and a person can slide to a different key before that. A second finger at the
+// same time does nothing, because a touch screen can feel fingers that are not there.
+const presses = new WeakMap();
+let held = null;
+function hold(button) { held?.button?.classList.remove('held'); if (held) held.button = button; button?.classList.add('held'); }
+const under = (event) => document.elementFromPoint(event.clientX, event.clientY)?.closest('#keys button');
+$('keys').onpointerdown = (event) => { event.preventDefault(); if (!held) { held = { finger: event.pointerId }; hold(under(event)); } };
+addEventListener('pointermove', (event) => { if (held?.finger === event.pointerId && held.button !== under(event)) hold(under(event)); });
+for (const name of ['pointerup', 'pointercancel']) addEventListener(name, (event) => {
+  if (held?.finger !== event.pointerId) return;
+  const button = name === 'pointerup' && view === 'entry' && held.button;
+  hold(null); held = null;
+  if (button) presses.get(button)();
+});
 
 // http or https is a choice, so that nobody has to type it. An address with http:// or https:// in front sets it too.
 let scheme = 'http';
@@ -618,6 +644,43 @@ function confirm(title, words, start) {
   $('confirm-start').onclick = () => performance.now() - shown > 700 && start();
   show('confirm');
 }
+// The touch test. A person touches one circle after the other, and the page compares this with all that the controller felt.
+const MARKS = [[0.06, 0.1], [0.94, 0.1], [0.5, 0.62], [0.06, 0.9], [0.94, 0.9], [0.25, 0.75], [0.75, 0.75], [0.5, 0.9]];
+const NEAR = 30;  // A careful touch is not more than this number of pixels beside the middle.
+let mark = 0, far = 0, touches = [], testing = null;
+function spot(x, y, kind) {
+  const item = document.createElement('div');
+  item.className = kind; item.style.left = `${100 * x}%`; item.style.top = `${100 * y}%`;
+  $('touch-marks').append(item);
+  return item;
+}
+function aim() { spot(...MARKS[mark], 'target').id = 'target'; $('touch-text').textContent = t('touch.help', { number: mark + 1, all: MARKS.length }); }
+async function look(start) { touches = (await ask('/touches', { new: start })).touches; }
+async function test() {
+  $('touch-marks').replaceChildren(); $('touch-again').hidden = true; mark = far = 0; show('touch'); aim();
+  await look(true).catch(() => {});
+  clearInterval(testing);
+  testing = setInterval(() => { if (view !== 'touch' || mark === MARKS.length) clearInterval(testing); else look(false).catch(() => {}); }, 2000);
+}
+async function judge() {
+  await new Promise((done) => setTimeout(done, 300));  // The last touch must end first.
+  await look(false).catch(() => {});
+  if (view !== 'touch' || mark < MARKS.length) return;
+  const wrong = touches.filter(({ used }) => !used);
+  for (const { x, y } of wrong) spot(x / 1920, y / 1080, 'spot false');
+  $('touch-text').textContent = wrong.length ? t('touch.false', { count: wrong.length }) : far > NEAR ? t('touch.beside') : t('touch.good');
+  $('touch-again').hidden = false;
+}
+addEventListener('click', (event) => {
+  if (view !== 'touch' || mark === MARKS.length || event.target.closest('button')) return;
+  const [x, y] = MARKS[mark], distance = Math.hypot(event.clientX - x * innerWidth, event.clientY - y * innerHeight);
+  spot(event.clientX / innerWidth, event.clientY / innerHeight, 'spot');
+  if (distance > 150) return;  // Not at this circle. The dot shows the place.
+  far = Math.max(far, distance); $('target').remove(); mark += 1;
+  if (mark < MARKS.length) aim(); else judge();
+});
+$('setup-touch').onclick = (event) => { event.stopPropagation(); test(); };
+$('touch-again').onclick = test;
 $('calibrate').onclick = () => confirm(t('setup.calibrate'), t('calibrate.help'), () => ask('/calibrate', {}).then(() => {
   $('confirm-text').textContent = t('calibrate.restarts'); $('confirm-buttons').hidden = true;
 }, failed));

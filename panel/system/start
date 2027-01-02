@@ -187,6 +187,8 @@ if grep -Eqx '(-?[0-9.]+ ){5}-?[0-9.]+' /run/touch-matrix 2>/dev/null; then
 else
   rm -f /run/touch-matrix
   /opt/panel/calibrate.py /run/touch-matrix > $logs/touch.txt 2>&1
+  # Without clear touches, the calibration from before is better than none.
+  [ -s /run/touch-matrix ] || on_card cp /mnt/log/touch-matrix.old /run/touch-matrix 2>/dev/null
 fi
 if [ -s /run/touch-matrix ]; then
   cp /run/touch-matrix $logs/touch-matrix.txt

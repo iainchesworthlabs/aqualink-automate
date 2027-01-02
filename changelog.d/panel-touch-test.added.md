@@ -1,0 +1,1 @@
+**The Arzopa wall panel has a touch test and a more accurate calibration.** On the setup page, **Touch screen** shows each touch that the panel feels, and if it came from your finger. The calibration now uses six crosses, and the panel keeps the calibration from before if the new one is not successful.
