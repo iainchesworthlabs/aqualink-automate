@@ -312,16 +312,17 @@ The app always publishes these entities. If the system does not have a pool or a
 | Estimated Energy | `sensor` | `device_class: energy`, `state_class: total_increasing`, unit kWh. You can add it to the Energy dashboard as an individual device. |
 | Estimated Energy Cost | `sensor` | `device_class: monetary`, `state_class: total`, unit = your currency. Available only if you set a tariff (a currency and a rate). Without it, you can calculate the cost in Home Assistant from Estimated Energy. |
 | Uptime | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. The start time of the app (`started_at`). Home Assistant shows it as a relative time. |
-| Alerts (9) | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. See below. |
+| Alerts (12) | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. See below. |
 
 ### Alert binary sensors
 
-Ten `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the alert document at `aqualink/alert/state`:
+Twelve `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the alert document at `aqualink/alert/state`:
 
 | Key | Display name |
 | --- | --- |
 | `chlorinator_fault` | Chlorinator Fault |
 | `chlorinator_warning` | Chlorinator Warning |
+| `heater_fault` | Heater Fault |
 | `salt_low` | Salt Low |
 | `service_mode` | Service Mode |
 | `timeout_mode` | Timeout Mode |
@@ -331,6 +332,8 @@ Ten `binary_sensor` entities (`device_class: problem`, `entity_category: diagnos
 | `replies_paused` | Replies Paused |
 | `panel_clock_wrong` | Panel Clock Wrong |
 | `iaqualink_stuck` | iAqualink Stuck |
+
+`heater_fault` is on when a heater or heat pump that is connected to the RS-485 bus (Jandy LX, LXi, or heat pump) reports a fault for 30 seconds or more. The sensor *{label} Faults* of the heater shows the names of the faults. If the heater stops its reports, the alert stays on until the heater reports that it has no fault. A heater that the panel switches with a relay only cannot report a fault.
 
 `temperature_stale` is on when the filter pump operates but the water temperature of the active body did not change in the `--temperature-staleness-threshold` time. On a panel with separate equipment, the app examines each body with its own pump. When the pump is off, no water flows past the sensor, so there is no alert. The alert starts only if this continues for two minutes, because the first reading arrives some seconds after the pump starts.
 

@@ -2,9 +2,11 @@
 
 Each system has the client (panel/tracy/build.sh), but the programs load it only when the setting "Tracy profiler" is on
 (see `start`), because it opens a network port without a password. It records only while a profiler is connected."""
+import concurrent.futures
 import contextlib
 import ctypes
 import glob
+import http.server
 import os
 import queue
 import threading
@@ -116,6 +118,18 @@ def thread(name):
 def frame():
     if tracy:
         tracy.___tracy_emit_frame_mark(None)
+
+
+class Server(http.server.ThreadingHTTPServer):
+    """Answer requests with the same few threads. Tracy never releases the memory of a thread that ended (about 65 kB), and
+    the browser sends a request each 3 seconds, so one new thread for each request fills the memory in less than a day."""
+
+    def __init__(self, *all, threads=8):
+        super().__init__(*all)
+        self.workers = concurrent.futures.ThreadPoolExecutor(threads)
+
+    def process_request(self, request, client_address):
+        self.workers.submit(self.process_request_thread, request, client_address)
 
 
 class Page:

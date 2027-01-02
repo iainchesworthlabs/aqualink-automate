@@ -26,7 +26,7 @@ section { background: var(--card); border-radius: 18px; padding: 24px; margin-to
 .good { color: var(--good); } .bad { color: var(--bad); }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button { font: inherit; color: inherit; background: var(--button); border: 0; border-radius: 14px; min-height: 68px; padding: 0 28px; }
-button:active { background: var(--pressed); }
+button:active, .keys .held { background: var(--pressed); }
 button:disabled { opacity: .45; }
 button.main { background: var(--main); color: #fff; }
 .buttons { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 18px; }
@@ -53,7 +53,9 @@ button.main { background: var(--main); color: #fff; }
 /* The setup page: the state first, then groups. A line that a person can change is a button with an arrow. */
 main:has(> #guide:not([hidden])) { padding-top: 26px; }
 main:has(> #home:not([hidden])) { max-width: 1240px; padding: 20px 28px; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; } header h1 { font-size: 34px; margin: 0; } header p { margin: 0; font-size: 18px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 24px; } header h1 { font-size: 34px; margin: 0; } #version { min-height: 44px; margin: 0 0 -8px -14px; padding: 0 14px; background: none; border-radius: 12px; font-size: 18px; color: var(--dim); } #version::after { content: ' \203A'; } #version.new { margin-inline-start: 0; background: var(--main); color: #fff; }
+progress { width: 100%; height: 14px; margin: 18px 0 0; accent-color: var(--good); } #upgrade .row button { min-height: 52px; white-space: nowrap; } #upgrade .row { padding: 8px 0; } #upgrade small { display: block; font-size: 18px; color: var(--dim); } #upgrade h2 { margin: 0; } #upgrade .pair { display: grid; gap: 18px; align-items: start; } #upgrade > p { font-size: 20px; margin-bottom: 10px; } #upgrade .pair + .buttons { margin-top: 14px; } #upgrade .pair section { margin: 0; }
+@media (min-width: 1000px) { #upgrade .pair { grid-template-columns: 1fr 1fr; } }
 .status { display: flex; align-items: center; gap: 20px; margin-top: 14px; padding: 14px 24px; border-inline-start: 8px solid var(--state); --state: var(--dim); }
 .status.ok { --state: var(--good); } .status.fault { --state: var(--bad); }
 .status > svg { flex: none; width: 38px; height: 38px; fill: none; stroke: var(--state); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -70,10 +72,14 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .brightness { display: flex; align-items: center; margin-inline-start: auto; } .brightness button { width: 76px; padding: 0; font-size: 28px; } .brightness span { width: 92px; text-align: center; }
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; } .grid .choice { margin: 0; } .choice { position: relative; } .choice[aria-pressed=true]::after { content: '\2713'; position: absolute; inset-block-start: 14px; inset-inline-end: 20px; color: var(--good); font-weight: 700; }
 #zones-list { display: grid; grid-template-columns: repeat(3, 1fr); }
+.target { position: fixed; width: 84px; height: 84px; margin: -42px; border-radius: 50%; border: 6px solid var(--main); } .target::after { content: ''; position: absolute; inset: 30px; border-radius: 50%; background: var(--main); }
+.spot { position: fixed; width: 28px; height: 28px; margin: -14px; border-radius: 50%; background: var(--good); pointer-events: none; } .spot.false { background: var(--bad); border-radius: 4px; }
+#touch { position: relative; z-index: 1; } #touch p { min-height: 102px; }
 .shape { display: inline-block; vertical-align: middle; width: 54px; height: 34px; margin-inline-end: 22px; border: 3px solid currentColor; border-radius: 5px; border-top-width: 10px; }
 @media (max-width: 1000px) { .groups { grid-template-columns: minmax(0, 1fr); } .item { min-height: 76px; } #zones-list { grid-template-columns: repeat(2, 1fr); } }
 .last { justify-content: space-between; margin-top: 28px; }
 .keys { margin-top: 18px; display: grid; gap: 8px; }
+.keys button { touch-action: none; }
 .keys div { display: flex; gap: 8px; justify-content: center; }
 .keys button { flex: 1 1 0; min-width: 0; padding: 0; font-size: 28px; }
 .keys .wide { flex-grow: 1.8; font-size: 22px; } .keys .space { flex-grow: 6; }
@@ -93,7 +99,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 
   <div id="home">
     <header>
-      <div><h1 id="title" data-t="setup.title"></h1><p id="version"></p></div>
+      <div><h1 id="title" data-t="setup.title"></h1><button id="version"></button></div>
       <button class="main" id="open" data-t="setup.open"></button>
     </header>
     <section class="status" id="status" role="status">
@@ -123,7 +129,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
       </section>
       <section>
         <h2 data-t="setup.maintenance"></h2>
-        <button class="item" id="calibrate"><span data-t="setup.calibrate"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="item" id="setup-touch"><span data-t="setup.touch"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <button class="item" id="guide-again"><span data-t="setup.again"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <button class="item" id="setup-tracy"><span data-t="setup.tracy"></span><span class="value" id="tracy"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </section>
@@ -187,6 +193,33 @@ header { display: flex; align-items: center; justify-content: space-between; gap
     </section>
     <p id="trust-error" class="bad" role="alert"></p>
     <div class="buttons last"><button data-home data-t="button.cancel"></button><button class="main" id="accept" data-t="certificate.accept"></button></div>
+  </div>
+
+  <div id="upgrade" hidden>
+    <h1 data-t="upgrade.title"></h1>
+    <p data-t="upgrade.help"></p>
+    <div class="pair">
+    <section>
+      <h2 id="upgrade-state" role="status"></h2>
+      <p id="upgrade-words" style="margin:6px 0 0"></p>
+      <progress id="upgrade-progress" max="100" hidden></progress>
+      <div class="buttons"><button class="main" id="upgrade-start"></button></div>
+    </section>
+    <section>
+      <div class="row"><span><span data-t="upgrade.present"></span><small id="upgrade-present"></small></span></div>
+      <div class="row"><span><span data-t="upgrade.previous"></span><small id="upgrade-previous"></small></span><button id="upgrade-return" data-t="upgrade.return"></button></div>
+      <div class="row"><span data-t="upgrade.tests"></span><button id="upgrade-tests"></button></div>
+      <div class="row"><span data-t="upgrade.daily"></span><button id="upgrade-daily"></button></div>
+    </section>
+    </div>
+    <div class="buttons"><button data-home data-t="button.back"></button></div>
+  </div>
+
+  <div id="touch" hidden>
+    <h1 data-t="setup.touch"></h1>
+    <p id="touch-text" role="status"></p>
+    <div class="buttons last"><button data-home data-t="button.back"></button><button id="touch-again" data-t="touch.again" hidden></button><button id="calibrate" data-t="setup.calibrate"></button></div>
+    <div id="touch-marks"></div>
   </div>
 
   <div id="confirm" hidden>
@@ -262,7 +295,7 @@ async function ask(path, data) {
 
 function show(name) {
   view = name;
-  for (const id of ['guide', 'home', 'options', 'languages', 'list', 'zones', 'entry', 'trust', 'confirm']) $(id).hidden = id !== name;
+  for (const id of ['guide', 'home', 'options', 'languages', 'list', 'zones', 'entry', 'trust', 'upgrade', 'touch', 'confirm']) $(id).hidden = id !== name;
   scrollTo(0, 0);
 }
 
@@ -321,7 +354,7 @@ async function refresh() {
     $('see-certificate').hidden = !certificate;
     $('accepted').hidden = !now.accepted; $('accepted-name').textContent = now.accepted;
     $('title').textContent = t(leave && !now.answers ? 'setup.waiting' : 'setup.title');
-    $('version').textContent = t('setup.version', now);
+    $('version').textContent = now.offer ? t('upgrade.new', { version: now.offer }) : t('setup.version', now); $('version').classList.toggle('new', !!now.offer);
     network = wifi?.network;
     display(now.screen);
     tracy = now.tracy; $('tracy').textContent = onOff(tracy);
@@ -424,7 +457,7 @@ const darkAfter = (minutes) => minutes ? t('setup.dark_after', { count: minutes 
 let screenNow = { brightness: 80, minutes: 10, rotation: 0 };
 function display(next) {
   screenNow = next;
-  $('brightness').textContent = new Intl.NumberFormat(language === 'ar' ? 'ar-u-nu-arab' : language, { style: 'percent' }).format(next.brightness / 100);
+  $('brightness').textContent = percent(next.brightness);
   $('rotation').textContent = t(`position.${next.rotation}`);
   $('minutes').textContent = darkAfter(next.minutes);
 }
@@ -522,9 +555,24 @@ function key(label, press, kind) {
   const button = document.createElement('button');
   button.textContent = label; button.type = 'button';
   if (kind) button.className = kind;
-  button.onpointerdown = (event) => { event.preventDefault(); press(); };
+  presses.set(button, press);
   return button;
 }
+
+// A key operates when the finger leaves it, and a person can slide to a different key before that. A second finger at the
+// same time does nothing, because a touch screen can feel fingers that are not there.
+const presses = new WeakMap();
+let held = null;
+function hold(button) { held?.button?.classList.remove('held'); if (held) held.button = button; button?.classList.add('held'); }
+const under = (event) => document.elementFromPoint(event.clientX, event.clientY)?.closest('#keys button');
+$('keys').onpointerdown = (event) => { event.preventDefault(); if (!held) { held = { finger: event.pointerId }; hold(under(event)); } };
+addEventListener('pointermove', (event) => { if (held?.finger === event.pointerId && held.button !== under(event)) hold(under(event)); });
+for (const name of ['pointerup', 'pointercancel']) addEventListener(name, (event) => {
+  if (held?.finger !== event.pointerId) return;
+  const button = name === 'pointerup' && view === 'entry' && held.button;
+  hold(null); held = null;
+  if (button) presses.get(button)();
+});
 
 // http or https is a choice, so that nobody has to type it. An address with http:// or https:// in front sets it too.
 let scheme = 'http';
@@ -591,19 +639,89 @@ $('setup-language').onclick = () => {
 };
 function confirm(title, words, start) {
   $('confirm-title').textContent = title; $('confirm-text').textContent = words; $('confirm-buttons').hidden = false;
-  $('confirm-start').onclick = start;
+  // The button can be where the last one was. So a second tap on that one must not start anything.
+  const shown = performance.now();
+  $('confirm-start').onclick = () => performance.now() - shown > 700 && start();
   show('confirm');
 }
+// The touch test. A person touches one circle after the other, and the page compares this with all that the controller felt.
+const MARKS = [[0.06, 0.1], [0.94, 0.1], [0.5, 0.62], [0.06, 0.9], [0.94, 0.9], [0.25, 0.75], [0.75, 0.75], [0.5, 0.9]];
+const NEAR = 30;  // A careful touch is not more than this number of pixels beside the middle.
+let mark = 0, far = 0, touches = [], testing = null;
+function spot(x, y, kind) {
+  const item = document.createElement('div');
+  item.className = kind; item.style.left = `${100 * x}%`; item.style.top = `${100 * y}%`;
+  $('touch-marks').append(item);
+  return item;
+}
+function aim() { spot(...MARKS[mark], 'target').id = 'target'; $('touch-text').textContent = t('touch.help', { number: mark + 1, all: MARKS.length }); }
+async function look(start) { touches = (await ask('/touches', { new: start })).touches; }
+async function test() {
+  $('touch-marks').replaceChildren(); $('touch-again').hidden = true; mark = far = 0; show('touch'); aim();
+  await look(true).catch(() => {});
+  clearInterval(testing);
+  testing = setInterval(() => { if (view !== 'touch' || mark === MARKS.length) clearInterval(testing); else look(false).catch(() => {}); }, 2000);
+}
+async function judge() {
+  await new Promise((done) => setTimeout(done, 300));  // The last touch must end first.
+  await look(false).catch(() => {});
+  if (view !== 'touch' || mark < MARKS.length) return;
+  const wrong = touches.filter(({ used }) => !used);
+  for (const { x, y } of wrong) spot(x / 1920, y / 1080, 'spot false');
+  $('touch-text').textContent = wrong.length ? t('touch.false', { count: wrong.length }) : far > NEAR ? t('touch.beside') : t('touch.good');
+  $('touch-again').hidden = false;
+}
+addEventListener('click', (event) => {
+  if (view !== 'touch' || mark === MARKS.length || event.target.closest('button')) return;
+  const [x, y] = MARKS[mark], distance = Math.hypot(event.clientX - x * innerWidth, event.clientY - y * innerHeight);
+  spot(event.clientX / innerWidth, event.clientY / innerHeight, 'spot');
+  if (distance > 150) return;  // Not at this circle. The dot shows the place.
+  far = Math.max(far, distance); $('target').remove(); mark += 1;
+  if (mark < MARKS.length) aim(); else judge();
+});
+$('setup-touch').onclick = (event) => { event.stopPropagation(); test(); };
+$('touch-again').onclick = test;
 $('calibrate').onclick = () => confirm(t('setup.calibrate'), t('calibrate.help'), () => ask('/calibrate', {}).then(() => {
   $('confirm-text').textContent = t('calibrate.restarts'); $('confirm-buttons').hidden = true;
 }, failed));
 $('guide-again').onclick = () => confirm(t('setup.again'), t('setup.again_help'), () => ask('/guide', {}).then(home, failed));
+// The software of the panel. The service gets and installs a version, also when this page closes.
+const percent = (value) => new Intl.NumberFormat(language === 'ar' ? 'ar-u-nu-arab' : language, { style: 'percent' }).format(value / 100);
+let software = {}, fault = '';
+const halt = (error) => { fault = error.message; $('upgrade-words').textContent = fault; };
+async function upgrade() {
+  try { software = await ask('/upgrade'); } catch { return; }  // The panel starts again at the end of an installation.
+  const { phase, problem, offer, present, previous, returned, tests, daily, looked, address } = software, idle = phase === 'idle';
+  if (idle && !looked && !problem && daily) { ask('/upgrade/look', {}).catch(halt); }
+  const title = !idle ? { looking: t('upgrade.looking'), loading: t('upgrade.loading', { version: offer }), checking: t('upgrade.checking'), restarting: t('upgrade.restarting') }[phase]
+    : offer ? t('upgrade.new', { version: offer }) : problem ? t('upgrade.unknown') : looked ? t('upgrade.newest') : daily ? t('upgrade.looking') : t('upgrade.not_looked');
+  const words = fault || (problem ? t(problem, { address: `http://${address}:8081` }) : phase === 'restarting' ? t('upgrade.restarting_help')
+    : returned ? t('upgrade.returned', { version: previous }) : offer ? t('upgrade.install_help') : '');
+  if ($('upgrade-state').textContent !== title) $('upgrade-state').textContent = title;
+  $('upgrade-words').textContent = words; $('upgrade-words').classList.toggle('bad', !!fault || !!problem || returned);
+  $('upgrade-progress').hidden = !['loading', 'checking'].includes(phase);
+  if (phase === 'loading') $('upgrade-progress').value = software.percent; else $('upgrade-progress').removeAttribute('value');
+  $('upgrade-progress').ariaLabel = phase === 'loading' ? percent(software.percent) : title;
+  $('upgrade-start').hidden = !idle; $('upgrade-start').textContent = offer ? t('upgrade.install') : t('upgrade.look');
+  $('upgrade-present').textContent = present; $('upgrade-previous').textContent = previous || t('upgrade.none');
+  $('upgrade-return').hidden = !previous; $('upgrade-return').disabled = $('upgrade-tests').disabled = !idle;
+  $('upgrade-tests').textContent = onOff(tests); $('upgrade-daily').textContent = onOff(daily);
+}
+const changeSoftware = (path, data) => { fault = ''; ask(path, data).then(upgrade, halt); };
+$('version').onclick = () => { show('upgrade'); software = {}; changeSoftware('/upgrade/look', {}); };
+$('upgrade-start').onclick = () => software.offer ? changeSoftware('/upgrade/install', { version: software.offer }) : changeSoftware('/upgrade/look', { now: true });
+$('upgrade-tests').onclick = () => changeSoftware('/upgrade/tests', { on: !software.tests });
+$('upgrade-daily').onclick = () => changeSoftware('/upgrade/daily', { on: !software.daily });
+$('upgrade-return').onclick = () => confirm(t('upgrade.return_title', { version: software.previous }), t('upgrade.return_help'), () => ask('/upgrade/return', { version: software.previous }).then(() => {
+  $('confirm-text').textContent = t('upgrade.restarting_help'); $('confirm-buttons').hidden = true;
+}, failed));
 for (const button of document.querySelectorAll('[data-home]')) button.onclick = home;
 // When nobody uses the page for five minutes, go back to the dashboard.
 let idle;
 const wait = () => { clearTimeout(idle); idle = setTimeout(() => { leave = true; show(fresh ? 'guide' : 'home'); }, 300000); };
 addEventListener('pointerdown', wait); wait();
 refresh(); const timer = setInterval(() => { if (view === 'home' || view === 'guide') refresh(); }, 3000);
+setInterval(() => { if (view === 'upgrade') upgrade(); }, 1000);
 </script>
 </body>
 </html>

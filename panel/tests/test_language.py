@@ -35,7 +35,7 @@ def test_the_page_and_the_web_interface_have_the_same_languages():
 
 
 def test_each_text_exists_and_is_in_use():
-    source = "\n".join((SYSTEM / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.py", "connection.py", "kiosk.py"))
+    source = "\n".join((SYSTEM / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.py", "connection.py", "kiosk.py", "upgrade.py", "update.py"))
     names = "|".join(sorted({key.split(".")[0] for key in TEXTS["en"]}))
     used = set(re.findall(r"['\"`]((?:%s)\.\w+)['\"`]" % names, source))
     used |= {"problem." + name for name in re.findall(r'say\("(\w+)"', source) if not name.endswith("_")}

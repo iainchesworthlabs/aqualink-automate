@@ -15,6 +15,7 @@
 
 #include "alerting/alert_monitor.h"
 #include "devices/capabilities/comms_reporting.h"
+#include "devices/capabilities/heater_reporting.h"
 #include "interfaces/idevice.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
 #include "kernel/auxillary_devices/pump_status.h"
@@ -234,6 +235,7 @@ namespace AqualinkAutomate::Alerting
 		EvaluateSaltLow();
 		EvaluateChlorinatorWarning();
 		EvaluateChlorinatorFault();
+		EvaluateHeaterFault();
 		EvaluateServiceMode();
 		EvaluateTimeoutMode();
 		EvaluateSerialCommsLoss();
@@ -399,6 +401,117 @@ namespace AqualinkAutomate::Alerting
 		SetCondition(ConditionKeys::ChlorinatorFault, fault,
 			fault ? std::format("Chlorinator fault: {}", JoinWithComma(labels)) : "Chlorinator health OK",
 			params);
+	}
+
+	void AlertMonitor::EvaluateHeaterFault()
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluateHeaterFault", std::source_location::current());
+
+		using namespace Devices::Capabilities;
+
+		if (!m_EquipmentHub)
+		{
+			return;
+		}
+
+		const std::int64_t now = m_Clock();
+		std::set<std::string, std::less<>> faulty_ids;
+		bool changed = false;
+
+		// The heaters are read from the devices on the bus, not from the heater entries of the
+		// panel, because the panel does not always have an entry for a heater that reports.
+		m_EquipmentHub->ForEachDevice([&](const Interfaces::IDevice& device)
+			{
+				const auto* comms = dynamic_cast<const CommsReporting*>(&device);
+				const auto* heater = dynamic_cast<const HeaterReporting*>(&device);
+				if ((nullptr == comms) || (nullptr == heater))
+				{
+					return;
+				}
+
+				auto id = comms->CommsBusId();
+				auto it = m_FaultyHeaters.find(id);
+
+				const auto& report = heater->Report();
+				if (!report.has_value())
+				{
+					// The heater is silent, so nothing is known about its faults now. An alert that is
+					// already raised stays, because silence does not show that the fault is gone.
+					if ((it != m_FaultyHeaters.end()) && it->second.alerted)
+					{
+						faulty_ids.insert(std::move(id));
+					}
+					return;
+				}
+
+				if (report->Faults.empty())
+				{
+					return;
+				}
+
+				if (it == m_FaultyHeaters.end())
+				{
+					it = m_FaultyHeaters.try_emplace(id, FaultyHeater{ heater->IsHeatPump(), report->Faults, now, false }).first;
+				}
+
+				if (it->second.faults != report->Faults)
+				{
+					it->second.faults = report->Faults;
+					changed = changed || it->second.alerted;
+				}
+
+				if (!it->second.alerted && ((now - it->second.faulty_since) >= HEATER_FAULT_DELAY_SECONDS))
+				{
+					it->second.alerted = true;
+					changed = true;
+				}
+
+				faulty_ids.insert(std::move(id));
+			});
+
+		std::erase_if(m_FaultyHeaters, [&](const auto& entry)
+			{
+				if (faulty_ids.contains(entry.first))
+				{
+					return false;
+				}
+				changed = changed || entry.second.alerted;
+				return true;
+			});
+
+		if (!changed)
+		{
+			return;
+		}
+
+		std::string detail;
+		nlohmann::json heaters = nlohmann::json::array();
+		for (const auto& [id, heater] : m_FaultyHeaters)
+		{
+			if (!heater.alerted)
+			{
+				continue;
+			}
+
+			std::vector<std::string_view> names;
+			nlohmann::json faults = nlohmann::json::array();
+			for (const auto fault : heater.faults)
+			{
+				names.push_back(Kernel::HeaterFaultName(fault));
+				faults.push_back(std::string{ magic_enum::enum_name(fault) });
+			}
+
+			detail += std::format("{}{} ({}): {}", detail.empty() ? "" : "; ", heater.is_heat_pump ? "Heat pump" : "Heater", id, JoinWithComma(names));
+			heaters.push_back({ { "kind", heater.is_heat_pump ? "heat_pump" : "heater" }, { "id", id }, { "faults", std::move(faults) } });
+		}
+
+		if (heaters.empty())
+		{
+			SetCondition(ConditionKeys::HeaterFault, false, "No heater reports a fault");
+			return;
+		}
+
+		SetOrRepeatCondition(ConditionKeys::HeaterFault, std::move(detail), { { "heaters", std::move(heaters) } });
 	}
 
 	void AlertMonitor::EvaluateServiceMode()
@@ -741,17 +854,19 @@ namespace AqualinkAutomate::Alerting
 			return;
 		}
 
-		auto detail = std::format("No reply from: {}", names);
-		nlohmann::json params = { { "devices", std::move(devices) } };
+		SetOrRepeatCondition(ConditionKeys::DeviceLostComms, std::format("No reply from: {}", names), { { "devices", std::move(devices) } });
+	}
 
-		if (IsRaised(ConditionKeys::DeviceLostComms))
+	void AlertMonitor::SetOrRepeatCondition(std::string_view key, std::string detail, nlohmann::json params)
+	{
+		if (IsRaised(key))
 		{
-			// Already raised, but for a different set of devices: publish the new list.
-			EmitTransition(ConditionKeys::DeviceLostComms, true, std::move(detail), std::move(params));
+			// Already raised, but the list in the detail changed: publish the new list.
+			EmitTransition(key, true, std::move(detail), std::move(params));
 		}
 		else
 		{
-			SetCondition(ConditionKeys::DeviceLostComms, true, std::move(detail), std::move(params));
+			SetCondition(key, true, std::move(detail), std::move(params));
 		}
 	}
 

@@ -56,12 +56,12 @@ function snapshot(over: { aux?: string; heater?: string; poolOutput?: number } =
   return {
     temperatures: { pool: t(26.5), spa: null, air: t(21), pool_setpoint: t(29), spa_setpoint: t(38) },
     chemistry: { chlorinator: { pool_setpoint_percent: over.poolOutput ?? 50, spa_setpoint_percent: 20 } },
-    configuration: { bodies: [{ id: "Pool", is_active: true }, { id: "Spa", is_active: false }] },
+    configuration: { bodies: [{ id: "Pool", is_active: true }, { id: "Spa", is_active: false }], matter_sensors: ["chlorinator"] },
     devices: {
       auxillaries: [
         { id: "aux1", label: "Aux1", display_label: "Waterfall", state: over.aux ?? "Off" },
-        { id: "a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d", label: "AquaPure", state: "On", generating_percentage: 0 },
       ],
+      chlorinators: [{ id: "a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d", label: "AquaPure", state: "On" }],
       heaters: [
         { id: "heat1", label: "Pool Heat", state: over.heater ?? "Off", body_of_water: "Pool" },
         { id: "heat2", label: "Spa Heat", state: "Enabled", body_of_water: "Spa" },
@@ -127,6 +127,25 @@ test("a thermostat follows later readings without sending a command", async () =
   assert.equal(pool.localTemperature, 2700);
   assert.equal(pool.occupiedHeatingSetpoint, 3000);
   assert.equal(pool.systemMode, Thermostat.SystemMode.Heat);
+  assert.deepEqual(calls, []);
+});
+
+test("a thermostat shows the last water temperature after a restart, and sends no command for it", async () => {
+  const spa = () => endpoint("heat2").state.thermostat.localTemperature;
+  assert.equal(spa(), null); // never measured
+
+  const running = snapshot();
+  running.temperatures!.spa = { celsius: 36.5 };
+  await bridge.syncDevices(parseDevices(running));
+  await bridge.syncDevices(parseDevices(snapshot()));
+  assert.equal(spa(), 3650);
+
+  await bridge.stop();
+  bridge = await startBridge();
+  await bridge.syncDevices(parseDevices(snapshot()));
+  await settle(SLIDER);
+  assert.equal(spa(), 3650);
+  assert.deepEqual(parseTemperatureSensors(snapshot().temperatures).map((s) => s.id), ["pool", "air"]); // not a reading
   assert.deepEqual(calls, []);
 });
 
@@ -231,6 +250,18 @@ test("an absent device is unreachable at once and removed later", async (t) => {
   t.mock.method(Date, "now", () => now + 5 * 60_000);
   await bridge.syncDevices(parseDevices(without));
   assert.equal(endpoint("aux1"), undefined);
+});
+
+test("a deselected chlorinator goes away at once, but stays for some time if the app stops listing it", async () => {
+  const ids = ["", "boost-", "spa-"].map((prefix) => `${prefix}a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d`);
+  const without = snapshot();
+  without.devices!.chlorinators = null;
+  await bridge.syncDevices(parseDevices(without), true);
+  for (const id of ids) assert.equal(endpoint(id).state.bridgedDeviceBasicInformation.reachable, false);
+
+  await bridge.syncDevices(parseDevices(without), false);
+  for (const id of ids) assert.equal(endpoint(id), undefined);
+  assert.notEqual(endpoint("aux1"), undefined);
 });
 
 test("devices and sensors are unreachable while the API is down, then recover", async () => {

@@ -77,6 +77,7 @@ namespace AqualinkAutomate::Devices
 		// kept so the page stays registered and therefore detectable/navigable.
 		void PageProcessor_System(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_Service(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_PumpRemainsOn(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_TimeOut(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_OneTouch(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_EquipmentOnOff(const Utility::ScreenDataPage& page);

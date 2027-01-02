@@ -138,6 +138,29 @@ namespace AqualinkAutomate::Devices
 		m_DataHub->Mode(Kernel::EquipmentMode::Service);
 	}
 
+	void OneTouchScraper::PageProcessor_PumpRemainsOn(const Utility::ScreenDataPage& page) const
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_PumpRemainsOn", std::source_location::current());
+
+		/*
+			The answer to a press on "Filter Pump", for about 5 seconds and only on the OneTouch with the press
+			(training emulator, RS-8 Combo T.0.1). If spa mode is on, lines 05 and 06 are "while Spa" and "is ON",
+			and the pump does not stop. A press on "Spa" has a page of its own: "Spa will remain ON ...".
+
+			Info:   OneTouch Menu Line 03 =    Pump will
+			Info:   OneTouch Menu Line 04 =    remain ON
+			Info:   OneTouch Menu Line 05 =     during
+			Info:   OneTouch Menu Line 06 =     Heater
+			Info:   OneTouch Menu Line 07 =    Cool Down
+		*/
+
+		if (OneTouch::RowHasLabel(page, 5, "during"))
+		{
+			LogInfo(Channel::Devices, [this]() { return std::format("OneTouch ({}): Somebody switched the filter pump off. It stays on until the heater is cool", DeviceId()); });
+			m_DataHub->NoteFilterPumpCommandedOff();
+		}
+	}
+
 	void OneTouchScraper::PageProcessor_TimeOut(const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_TimeOut", std::source_location::current());

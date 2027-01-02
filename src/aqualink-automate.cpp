@@ -132,6 +132,7 @@
 #include "http/webroute_user_password.h"
 #include "http/webroute_users.h"
 #include "http/webroute_version.h"
+#include "http/webroute_wall_panels.h"
 #include "http/websocket_equipment.h"
 #include "http/websocket_equipment_stats.h"
 
@@ -870,7 +871,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		auto protocol_task = std::make_shared<AqualinkAutomate::Protocol::ProtocolTask>(serial_port, statistics_hub, replay_paced);
 		protocol_task->ConnectWriteSignal<Messages::JandyMessage_Ack>();
-		protocol_task->ConnectWriteSignal<Messages::IAQMessage_ControlDataResponse>();
+		protocol_task->ConnectWriteSignal<Messages::IAQMessage_ControlDataResponse>(Protocol::ProtocolTask::ReplyTime::Long);
 
 		//---------------------------------------------------------------------
 		// SUPPORTED EQUIPMENT
@@ -1543,6 +1544,12 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedule>(controller_schedule_store, command_dispatcher, command_tracker, scheduler_service));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedulesRefresh>(command_dispatcher, command_tracker));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Version>());
+
+			{
+				const auto wall_panels = std::make_shared<HTTP::WallPanels>();
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_WallPanels>(wall_panels, auth_audit));
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_WallPanelsReport>(wall_panels));
+			}
 
 			HTTP::Routing::Add(std::make_unique<HTTP::WebSocket_Equipment>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebSocket_Equipment_Stats>(hub_locator));

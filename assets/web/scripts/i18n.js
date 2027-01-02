@@ -137,7 +137,9 @@
 
     // The build gives this script a version in its address (cmake/stamp_web_asset_addresses.cmake).
     // The catalogs get the same version, so a cache cannot supply those of an earlier one.
-    const versionQuery = new URL(document.currentScript.src).search;
+    // It is encoded because document.write() puts it in the page.
+    const version = new URL(document.currentScript.src).searchParams.get('v');
+    const versionQuery = version ? `?v=${encodeURIComponent(version)}` : '';
     const catalogAddress = (code) => `${window.AquaBase || ''}/i18n/${code}.js${versionQuery}`;
 
     // Inject a catalog <script>; resolves once it has registered (or failed —

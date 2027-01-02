@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,6 +17,7 @@
 #include <nlohmann/json.hpp>
 
 #include "alerting/alert_condition.h"
+#include "kernel/auxillary_devices/heater_report.h"
 #include "options/options_alerting_options.h"
 
 namespace AqualinkAutomate::Kernel
@@ -36,9 +38,9 @@ namespace AqualinkAutomate::Alerting
 	// fault conditions and emits raised/cleared transitions to a set of sinks.
 	//
 	// Conditions are LATCHED: a transition fires only on an edge (cleared->raised
-	// or raised->cleared), never on repeats.  The one exception is device_lost_comms,
-	// which is raised again when the set of silent devices changes.  Evaluation is re-derived from live
-	// hub state, so the monitor is stateless across restarts — conditions simply
+	// or raised->cleared), never on repeats.  The exceptions are device_lost_comms
+	// and heater_fault, which are raised again when the list of devices or faults
+	// changes.  Evaluation is re-derived from live hub state, so the monitor is stateless across restarts — conditions simply
 	// re-evaluate from whatever the hubs currently report.
 	//
 	// Sinks (MQTT problem entities, optional webhook, the WebSocket/UI channel)
@@ -79,6 +81,7 @@ namespace AqualinkAutomate::Alerting
 		void EvaluateSaltLow();
 		void EvaluateChlorinatorWarning();
 		void EvaluateChlorinatorFault();
+		void EvaluateHeaterFault();
 		void EvaluateServiceMode();
 		void EvaluateTimeoutMode();
 		void EvaluateSerialCommsLoss();
@@ -108,6 +111,10 @@ namespace AqualinkAutomate::Alerting
 		// A device must stay silent for this long, after its own watchdog has expired,
 		// before device_lost_comms names it.
 		static constexpr std::int64_t DEVICE_COMMS_GRACE_SECONDS{ 300 };
+
+		// A heater must report a fault for this long before heater_fault is raised, so that a switch
+		// that changes for a moment when the water starts to flow causes no alert.
+		static constexpr std::int64_t HEATER_FAULT_DELAY_SECONDS{ 30 };
 
 		// With no message at all for this long the whole bus is quiet, so the silence
 		// of one device says nothing about that device.
@@ -149,11 +156,21 @@ namespace AqualinkAutomate::Alerting
 			bool alerted{ false };
 		};
 
+		struct FaultyHeater
+		{
+			bool is_heat_pump{ false };
+			std::set<Kernel::HeaterFaults> faults;
+			std::int64_t faulty_since{ 0 };
+			bool alerted{ false };
+		};
+
 		bool IsFilterPumpRunning() const;
 		bool IsWholeBusQuiet() const;
 
 		void EmitTransition(std::string_view key, bool raised, std::string detail, nlohmann::json params);
 		void SetCondition(std::string_view key, bool raised, std::string detail, nlohmann::json params = nlohmann::json::object());
+		// Raise a condition, or publish it again if it is raised already.
+		void SetOrRepeatCondition(std::string_view key, std::string detail, nlohmann::json params);
 		void ScheduleCommsTimer();
 
 	private:
@@ -187,6 +204,9 @@ namespace AqualinkAutomate::Alerting
 		// device_lost_comms tracking: the devices that are silent now, keyed by
 		// "<kind>@<bus id>" so that the alert lists them in a stable order.
 		std::map<std::string, SilentDevice, std::less<>> m_SilentDevices;
+
+		// heater_fault tracking: the heaters that reported a fault last, by bus id.
+		std::map<std::string, FaultyHeater, std::less<>> m_FaultyHeaters;
 
 		// panel_clock_wrong tracking: when the difference became too large.
 		std::optional<std::int64_t> m_PanelClockWrongSince;

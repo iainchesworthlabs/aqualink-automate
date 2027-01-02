@@ -9,6 +9,7 @@
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_types.h"
 #include "devices/capabilities/comms_reporting.h"
+#include "devices/capabilities/heater_reporting.h"
 #include "devices/capabilities/restartable.h"
 #include "kernel/auxillary_devices/heater_report.h"
 #include "kernel/data_hub.h"
@@ -19,7 +20,7 @@
 namespace AqualinkAutomate::Devices
 {
 
-	class HeaterDevice : public JandyDevice, public Capabilities::Restartable, public Capabilities::CommsReporting
+	class HeaterDevice : public JandyDevice, public Capabilities::Restartable, public Capabilities::CommsReporting, public Capabilities::HeaterReporting
 	{
 		inline static const std::chrono::seconds HEATER_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 
@@ -42,8 +43,8 @@ namespace AqualinkAutomate::Devices
 		TimestampedTemp SpaSetpoint() const;
 		TimestampedTemp WaterTemperature() const;
 
-		// The unit's latest report; empty until it answers and after it goes silent.
-		const std::optional<Kernel::HeaterReport>& Report() const;
+		const std::optional<Kernel::HeaterReport>& Report() const override;
+		bool IsHeatPump() const override;
 
 	private:
 		TimestampedMode m_OperatingMode;

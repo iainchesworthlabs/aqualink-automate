@@ -58,20 +58,26 @@ picture() {
   [ "$(timeout 20 runuser -u panel -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY="$socket" \
     grim -t ppm -s 0.1 - 2>/dev/null | tail -c +20 | tr -d '\0' | head -c 1 | wc -c)" = 1 ]
 }
-healthy() {
-  grep -q "load finished" $logs/browser.txt 2>/dev/null && [ -n "$(ip -4 -o addr show scope global)" ] || return 1
+# A page is there, and the picture is not black.
+visible() {
+  grep -q "load finished" $logs/browser.txt 2>/dev/null || return 1
+  picture || { echo "The picture is black."; return 1; }
+}
+# The rest of the examination of a new system. Without these, a person cannot use it or send an upgrade.
+usable() {
+  [ -n "$(ip -4 -o addr show scope global)" ] || return 1
   # A frame with the touch chip must also have the touch screen.
   if grep -qs '^silead\|^gsl' /sys/bus/i2c/devices/*/name && ! grep -q 'Name="silead_ts"' /proc/bus/input/devices; then
     echo "The touch screen does not work."
     return 1
   fi
-  picture || { echo "The picture is black."; return 1; }
 }
 
 # Copy the logs to the card for 20 minutes. After that, keep the last facts in memory only.
 (
   good=0
   accepted=""
+  shown=0
   count=0
   while true; do
     count=$((count + 1))
@@ -80,7 +86,16 @@ healthy() {
     [ $count -gt 80 ] && tail -n 900 $logs/state.txt > $logs/state.new && mv $logs/state.new $logs/state.txt
     # After the first good minute there is no reason to look at the picture again.
     if [ -z "$accepted" ]; then
-      if healthy >> $logs/state.txt; then good=$((good + 1)); else good=0; fi
+      if visible >> $logs/state.txt; then
+        shown=$((shown + 1))
+        if usable >> $logs/state.txt; then good=$((good + 1)); else good=0; fi
+      else
+        shown=0
+        good=0
+      fi
+      # initramfs/init counts the starts without success, and then starts the other system. This one was a success when
+      # a page was visible for about 45 seconds. A network is not necessary for that, because a panel can lose its network.
+      [ $shown = 4 ] && on_card rm -f /mnt/log/starts.txt
       if [ $good -ge 5 ]; then
         on_card accept_trial
         accepted=yes
@@ -143,7 +158,7 @@ wake_adapter &
 
 # The connection to the network, and the setup page for it.
 mkdir -p -m 700 /run/panel-private
-env $trace TRACY_PORT=8087 /opt/panel/panel.py "$log_part" > $logs/network.txt 2>&1 &
+env $trace TRACY_PORT=8087 /opt/panel/panel.py "$log_part" "$slot" > $logs/network.txt 2>&1 &
 
 # Signed updates from this home network, port 8081.
 /opt/panel/update.py "$log_part" "$slot" > $logs/update.txt 2>&1 &
@@ -172,6 +187,8 @@ if grep -Eqx '(-?[0-9.]+ ){5}-?[0-9.]+' /run/touch-matrix 2>/dev/null; then
 else
   rm -f /run/touch-matrix
   /opt/panel/calibrate.py /run/touch-matrix > $logs/touch.txt 2>&1
+  # Without clear touches, the calibration from before is better than none.
+  [ -s /run/touch-matrix ] || on_card cp /mnt/log/touch-matrix.old /run/touch-matrix 2>/dev/null
 fi
 if [ -s /run/touch-matrix ]; then
   cp /run/touch-matrix $logs/touch-matrix.txt

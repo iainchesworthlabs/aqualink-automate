@@ -23,14 +23,11 @@ test("stateIsOn treats active enum names as on", () => {
   }
 });
 
-test("mapDeviceKind maps buckets and chlorinator heuristic", () => {
-  assert.equal(mapDeviceKind("heater", {}), MatterKind.Thermostat);
-  assert.equal(mapDeviceKind("pump", {}), MatterKind.OnOffPlugInUnit);
-  assert.equal(mapDeviceKind("auxillary", {}), MatterKind.OnOffPlugInUnit);
-  assert.equal(
-    mapDeviceKind("auxillary", { generating_percentage: 50 }),
-    MatterKind.OnOffLevelChlorinator,
-  );
+test("mapDeviceKind maps the buckets", () => {
+  assert.equal(mapDeviceKind("heater"), MatterKind.Thermostat);
+  assert.equal(mapDeviceKind("pump"), MatterKind.OnOffPlugInUnit);
+  assert.equal(mapDeviceKind("auxillary"), MatterKind.OnOffPlugInUnit);
+  assert.equal(mapDeviceKind("chlorinator"), MatterKind.OnOffLevelChlorinator);
 });
 
 // Payloads below follow the shapes GET /api/equipment returns.
@@ -41,9 +38,9 @@ test("parseDevices flattens buckets, maps state and skips id-less entries", () =
     devices: {
       auxillaries: [
         { id: "a1", label: "Aux3", display_label: "Spillway", state: "On", body_of_water: "Shared" },
-        { id: "a2", label: "AquaPure", state: "On", generating_percentage: 0 },
         { label: "no id - dropped", state: "On" },
       ],
+      chlorinators: [{ id: "a2", label: "AquaPure", state: "On" }],
       heaters: [{ id: "h1", label: "Spa Heat", state: "Heating", body_of_water: "Spa" }],
       pumps: [
         { id: "p1", label: "Filter Pump", state: "Running" },
@@ -52,6 +49,7 @@ test("parseDevices flattens buckets, maps state and skips id-less entries", () =
     },
     temperatures: { pool: temperature(26), spa: temperature(37), pool_setpoint: temperature(28), spa_setpoint: temperature(38) },
     chemistry: { chlorinator: { pool_setpoint_percent: 75, spa_setpoint_percent: 10, setpoint_percent: 10 } },
+    configuration: { matter_sensors: ["chlorinator"] },
   });
   const byId = Object.fromEntries(devices.map((d) => [d.uuid, d]));
 
@@ -71,7 +69,8 @@ test("parseDevices flattens buckets, maps state and skips id-less entries", () =
 test("the active target stands in for the pool target only when no target was read", () => {
   const level = (chlorinator: object) =>
     parseDevices({
-      devices: { auxillaries: [{ id: "a", generating_percentage: 0 }] },
+      devices: { chlorinators: [{ id: "a" }] },
+      configuration: { matter_sensors: ["chlorinator"] },
       chemistry: { chlorinator },
     })[0]!.level;
   assert.equal(level({ pool_setpoint_percent: null, spa_setpoint_percent: null, setpoint_percent: 40 }), 40);
@@ -80,9 +79,9 @@ test("the active target stands in for the pool target only when no target was re
 
 test("a pool and spa system adds spa mode, chlorinator boost and a spa output", () => {
   const snapshot = {
-    configuration: { bodies: [{ id: "Pool", is_active: false }, { id: "Spa", is_active: true }] },
+    configuration: { bodies: [{ id: "Pool", is_active: false }, { id: "Spa", is_active: true }], matter_sensors: ["chlorinator"] },
     chemistry: { chlorinator: { pool_setpoint_percent: 60, spa_setpoint_percent: 15 } },
-    devices: { auxillaries: [{ id: "swg", label: "AquaPure", generating_percentage: 101, boost_mode: "Boost" }] },
+    devices: { chlorinators: [{ id: "swg", label: "AquaPure", boost_mode: "Boost" }] },
   };
   const summary = parseDevices(snapshot).map((d) => [d.uuid, d.label, d.switches ?? d.outputBody, d.level ?? d.on]);
   assert.deepEqual(summary, [
@@ -92,8 +91,12 @@ test("a pool and spa system adds spa mode, chlorinator boost and a spa output", 
     ["spa-mode", "Spa Mode", "spaMode", true],
   ]);
 
-  const poolOnly = { ...snapshot, configuration: { bodies: [{ id: "Pool", is_active: true }] } };
+  const poolOnly = { ...snapshot, configuration: { bodies: [{ id: "Pool", is_active: true }], matter_sensors: ["chlorinator"] } };
   assert.deepEqual(parseDevices(poolOnly).map((d) => d.uuid), ["swg", "boost-swg"]);
+
+  // Off by default: "turn everything off" in a home app must not stop the chlorine.
+  const notSelected = { ...snapshot, configuration: { bodies: snapshot.configuration.bodies, matter_sensors: [] } };
+  assert.deepEqual(parseDevices(notSelected).map((d) => d.uuid), ["spa-mode"]);
 });
 
 test("colour-light controllers are hidden, because the API refuses their commands", () => {
@@ -141,4 +144,5 @@ test("parseStateSensors gives only the selected sensors, and only problems count
   const others = { freeze_protection: undefined, service_mode: true, heater_cooldown: false };
   assert.deepEqual(states(["service_mode", "temperature_stale"]), { ...others, pool_problem: false });
   assert.deepEqual(states(["temperature_stale", "chlorinator_fault"]), { ...others, pool_problem: true });
+  assert.deepEqual(states(["heater_fault"]), { ...others, pool_problem: true });
 });

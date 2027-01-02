@@ -285,6 +285,8 @@ BOOST_AUTO_TEST_CASE(Second_IsSelectedByItsName_AndSaved)
 	BOOST_CHECK(Kernel::CommandState::Applied == Change(PanelSetPoint::SecondPool, 65));
 	BOOST_CHECK(submitted == std::vector<int>{ 65 });
 	BOOST_CHECK((Bytes{ 0x02, 0x14, 0x13, 0x80, 0x01 }) == keys);
+	BOOST_REQUIRE(hub->PoolTempSetpoint2().has_value());
+	BOOST_CHECK_EQUAL(Kernel::ToPanelDegrees(*hub, hub->PoolTempSetpoint2().value()), 65);
 }
 
 // The panel then shows a message and the old value.
@@ -294,6 +296,8 @@ BOOST_AUTO_TEST_CASE(Second_Refused_IsAFailure)
 	BOOST_CHECK(Kernel::CommandState::Applied != Change(PanelSetPoint::SecondPool, 65));
 	BOOST_CHECK(submitted == std::vector<int>{ 65 });
 	BOOST_CHECK_EQUAL(second, 60);
+	BOOST_REQUIRE(hub->PoolTempSetpoint2().has_value());
+	BOOST_CHECK_EQUAL(Kernel::ToPanelDegrees(*hub, hub->PoolTempSetpoint2().value()), 60);
 }
 
 // The spa button of other panels is the second set point here.

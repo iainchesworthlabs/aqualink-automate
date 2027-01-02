@@ -307,10 +307,11 @@ namespace AqualinkAutomate::Kernel
 
 		// The app sent a command that starts the filter pump. The pump is thus not on because of the panel.
 		void NoteFilterPumpCommandedOn(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
-		// The app sent a command that switches the filter pump off.
+		// A person switched the filter pump off, in the app or at a controller of the panel. During a heater
+		// cooldown the pump stops some minutes later.
 		void NoteFilterPumpCommandedOff(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 
-		// The last command of each kind that the app sent. nullopt if there was none.
+		// The time of the last command of each kind. nullopt if there was none.
 		std::optional<std::chrono::steady_clock::time_point> FilterPumpCommandedOnAt() const;
 		std::optional<std::chrono::steady_clock::time_point> FilterPumpCommandedOffAt() const;
 

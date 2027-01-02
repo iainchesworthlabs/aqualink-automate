@@ -250,9 +250,11 @@ namespace AqualinkAutomate::Scheduling
 	{
 		const auto is_recent = [steady_now](const std::optional<SteadyTime>& event, std::chrono::seconds limit) { return event.has_value() && ((steady_now - event.value()) <= limit); };
 
-		// Somebody used the app to switch the pump off, and did not switch it on again after that. An empty
-		// optional is less than each time.
-		if (const auto commanded_off = m_DataHub->FilterPumpCommandedOffAt(); commanded_off.has_value() && (commanded_off >= m_PumpOnSince) && (commanded_off >= m_DataHub->FilterPumpCommandedOnAt()))
+		// Somebody switched the pump off, and did not switch it on again with the app after that. If somebody
+		// did so at the panel, the app does not know it, but the pump is then on for longer than a cooldown.
+		// An empty optional is less than each time.
+		const auto commanded_off = m_DataHub->FilterPumpCommandedOffAt();
+		if (is_recent(commanded_off, Kernel::DataHub::HEATER_COOLDOWN_LIMIT) && (commanded_off >= m_PumpOnSince) && (commanded_off >= m_DataHub->FilterPumpCommandedOnAt()))
 		{
 			return false;
 		}

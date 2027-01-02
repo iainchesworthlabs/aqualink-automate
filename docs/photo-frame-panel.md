@@ -2,7 +2,7 @@
 
 *For users who want to make an Arzopa P156W photo frame into a wall panel. For other panels, see [Wall panels](panels.md).*
 
-The panel system is a small Linux system on an SD card. It starts the frame and shows the web interface of Aqualink Automate on the full screen. You write the card on a computer, put it into the frame, and answer four questions on the screen. No `adb`, unlock, or other tool is necessary.
+The panel system is a small Linux system on an SD card. It starts the frame and shows the web interface of Aqualink Automate on the full screen. You write the card on a computer, put it into the frame, and answer five questions on the screen. No `adb`, unlock, or other tool is necessary.
 
 The Android of the frame stays on its internal storage, and the panel system never writes to it. If you remove the card, the frame starts Android again.
 
@@ -50,7 +50,7 @@ Use only the file for the P156W. Some cards for Rockchip devices are "update car
 
 The first start continues for approximately one minute. The panel reads the firmware of its touch chip from the Android on the internal storage, and keeps it on the card.
 
-1. **Touch the crosses.** This tells the panel where you touch the screen.
+1. **Touch the crosses.** This tells the panel where you touch the screen. There are six crosses, one after the other. Touch the middle of each one with one finger. If the touches do not fit together, the panel asks for them again.
 2. **Select your language.** The panel uses it for these questions, for Quick Controls, and for the dashboard.
 3. **Connect the panel.** Connect an Ethernet cable, or select **Set up Wi-Fi**. If the panel has the two, it uses the cable, and changes to Wi-Fi when the cable has no connection.
 4. **Set the time zone.** The panel needs it for the clock and for the permitted Wi-Fi channels.
@@ -121,17 +121,58 @@ If the server has a self-signed certificate, the panel accepts only that certifi
 
 ## Upgrade
 
-The card holds two systems. An upgrade goes to the system that is not in use, so the panel continues to operate. If the new system does not show the dashboard, the panel goes back to the old one.
+The card holds two systems. An upgrade goes to the system that is not in use, so the panel continues to operate. Your settings stay. The web interface itself comes from your server, and changes when you upgrade the server.
+
+The panel looks for a new version on GitHub once each day, but it installs a version only when you tell it to. You can do this on the panel, or in Aqualink Automate.
+
+### Upgrade on the panel
+
+1. Open the setup page of the panel. When there is a new version, its number is at the top, below the title.
+2. Touch the version.
+3. Touch **Install the new version**. The installation needs some minutes, and you can close the page during that time. At the end, the panel starts again.
+
+If a download stops, the panel continues it. If the new system does not show the dashboard correctly in two starts, the panel goes back to the system from before. The same page then tells you about it.
+
+To stop the daily connection to GitHub, set **Look each day** to **Off**. Then the panel looks for a new version only when you touch **Look for a new version**.
+
+To also get versions that are for tests, such as `0.18.0-rc.10`, set **Test versions** to **On**. If the panel has such a version now, this is the default.
+
+![The page for the software of the panel, with a new version](assets/arzopa-panel-upgrade.png)
+
+### Upgrade from Aqualink Automate
+
+Use this to give the panel the same version as the app, for example after an upgrade of the app. It operates from a phone or a computer.
+
+1. In the web interface, go to **Settings**. The card **Wall panels** shows each panel with its version, and tells you if it is older than the app.
+2. Select **Upgrade to …**. The panel gets the request in less than one minute, and the card shows the progress.
+
+![The card Wall panels in Settings, with a panel that is older than the app](assets/webui-settings-wall-panels.png)
+
+The panel gets the file from GitHub itself, so it needs an internet connection. It installs only a version that is newer than its own. If the login of the app is on, only an administrator sees this card, and only an [approved panel](panels.md#approve-a-wall-panel) is in it. A panel with a version before this function is not in the list. Upgrade it one time on the panel, or [with a file](#upgrade-without-the-internet).
+
+### Upgrade without the internet
+
+The panel needs a connection to `api.github.com` and `github.com` to find and get a new version. If it has none, use a computer on the same network:
 
 1. Download `aqualink-automate-panel-p156w-<version>.upd` from the [releases page](https://github.com/iainchesworthlabs/aqualink-automate/releases).
 2. Find the address of the panel on its setup page.
-3. Send the file from a computer on the same network:
+3. Open `http://<panel address>:8081` in the browser of the computer, and select the file.
 
-```bash
-curl -T aqualink-automate-panel-p156w-<version>.upd http://<panel address>:8081/
-```
+For a script, `curl -T <file> http://<panel address>:8081/` does the same.
 
-The panel accepts only a file with the signature of this project. The web interface itself comes from your server, and changes when you upgrade the server.
+The panel accepts only a file with the signature of this project, and only a file for this frame.
+
+### Go back to the previous version
+
+Open the setup page, touch the version, and touch **Go back**. The panel starts again with the previous version. If that version does not start correctly, the present one comes back.
+
+### Recover a panel that does not start
+
+The panel does this by itself when it can: after three starts without a dashboard or a setup page, it changes to the other system on the card.
+
+If the page does not respond, you can do the same by hand. Disconnect the power before the dashboard is there. Do this three times, and then let the panel start. The fourth start uses the other system.
+
+If this does not help, [write the card again](#write-the-card). This removes the settings. The Android system of the frame is never changed, so the frame also starts Android when you remove the card.
 
 ## Solve problems
 
@@ -145,7 +186,16 @@ The panel accepts only a file with the signature of this project. The web interf
 | The panel shows a login. | Select **Connect a wall panel**, and approve the code on a different device. See [Approve a wall panel](panels.md#approve-a-wall-panel). |
 | The panel asks for an approval after each start. | The panel system on the card is too old to keep the approval. [Upgrade](#upgrade) it. |
 | The clock is wrong. | The panel gets the time from the internet (UDP port 123). Examine the firewall, and the time zone on the setup page. |
-| A touch is in the wrong position. | On the setup page, select **Calibrate the touch screen**. |
+| The dashboard does not come after an upgrade. | Wait for 15 minutes. The panel goes back to the system from before. If it does not, see [Recover a panel that does not start](#recover-a-panel-that-does-not-start). |
+| A touch is in the wrong position. | On the setup page, open **Touch screen**, and select **Calibrate the touch screen**. If the calibration is not successful, the panel keeps the one from before. |
+| Letters appear, or buttons operate, that you did not touch. | On the setup page, open **Touch screen**, and do the [touch test](#do-the-touch-test). A usual cause is the power adapter. |
+
+### Do the touch test
+
+The touch test shows if the panel feels touches that do not come from your finger. On the setup page, open **Touch screen**, and touch the eight circles, one after the other, with one finger.
+
+- Green dots show your touches. If they are not in the circles, calibrate the touch screen.
+- Orange squares show touches without a finger. The panel ignores them if they are very short, or if they come together with your finger. Other false touches can operate a button. Electrical noise from a power adapter can cause them, so connect the panel to a different 12 V power adapter and do the test again.
 
 ### Reasons for no connection
 
@@ -168,7 +218,7 @@ The setup page shows why the panel cannot connect to the server.
 
 - All persons who can touch the panel can use the controls of the web interface. To set limits, see [Select who can use the panel](panels.md#select-who-can-use-the-panel).
 - The card holds the Wi-Fi password. Keep the card safe, or write it again before you give it to a different person.
-- The panel accepts connections on port `8081`, for signed upgrades. If you turn on **Tracy profiler**, it also accepts connections on ports `8086` and `8087`, without a password.
+- The panel accepts connections on port `8081`, for signed upgrades. It tells its version to your Aqualink Automate server two times a minute. It connects to GitHub once each day to look for a new version, and sends no data about you or your pool. To stop this, set **Look each day** to **Off** on the page for the [upgrade](#upgrade). If you turn on **Tracy profiler**, it also accepts connections on ports `8086` and `8087`, without a password.
 
 ## Related guides
 

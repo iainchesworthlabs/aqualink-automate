@@ -63,7 +63,15 @@ namespace AqualinkAutomate::Utility
 
 	CallbackTimer::~CallbackTimer()
 	{
-		m_State->Stop();
+		try
+		{
+			m_State->Stop();
+		}
+		catch (...)   // NOSONAR(cpp:S1181) — destructor boundary: nothing may escape a dtor (S1048)
+		{
+			// Only the cancellation can throw. Stop() changes the schedule number first, so the
+			// callback does not run.
+		}
 	}
 
 	void CallbackTimer::StartOnce(std::chrono::steady_clock::duration delay)

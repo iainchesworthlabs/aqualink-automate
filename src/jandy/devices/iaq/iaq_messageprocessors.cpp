@@ -29,6 +29,10 @@ namespace AqualinkAutomate::Devices
 		// The titles that the panel shows to an iAqualink in service mode and timeout mode.
 		constexpr std::string_view SERVICE_PAGE_TITLE{ "Service Mode" };
 		constexpr std::string_view TIMEOUT_PAGE_TITLE{ "Timeout Mode" };
+
+		// The panel answers a person with this message. It does not show it when it stops the pump by itself
+		// (RS-8 Combo REV T, 30 December 2026 and 2 January 2027).
+		constexpr std::string_view PUMP_HELD_BY_COOLDOWN_MESSAGE{ "Pump will remain on during heater cool down" };
 	}
 	// unnamed namespace
 
@@ -293,6 +297,20 @@ namespace AqualinkAutomate::Devices
 		report("Spa ", Kernel::BodyOfWaterIds::Spa);
 	}
 
+	void IAQDevice::ReportSecondPoolSetpoint(std::string_view button_name) const
+	{
+		if ((IAQ::ONE_BODY_SET_POINTS_PAGE_ID != m_PageModel.PageId()) || (nullptr == m_DataHub) || !m_DataHub->IsSystemTemperatureUnitKnown())
+		{
+			return;
+		}
+
+		constexpr int MAXIMUM_DEGREES{ 104 };
+		if (const auto degrees = IAQ::SecondPoolDegrees(button_name); degrees.has_value() && (degrees.value() > 0) && (degrees.value() <= MAXIMUM_DEGREES))
+		{
+			m_DataHub->PoolTempSetpoint2(Kernel::FromPanelDegrees(*m_DataHub, static_cast<uint8_t>(degrees.value())));
+		}
+	}
+
 	void IAQDevice::Slot_IAQ_PageButton(const Messages::IAQMessage_PageButton& msg)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::Slot_IAQ_PageButton", std::source_location::current(), UnitColours::Red);
@@ -312,6 +330,7 @@ namespace AqualinkAutomate::Devices
 		{
 			m_PageModel.UpsertButton(msg.ButtonIndex(), msg.ButtonName(), msg.ButtonStatus());
 			ReportChlorinatorSetpoint(msg.ButtonName());
+			ReportSecondPoolSetpoint(msg.ButtonName());
 		}
 
 		ProcessControllerUpdates();
@@ -423,6 +442,11 @@ namespace AqualinkAutomate::Devices
 		if (!msg.Text().empty())
 		{
 			LogInfo(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): The panel shows the message '{}'", DeviceId(), msg.Text()); });
+		}
+
+		if ((nullptr != m_DataHub) && msg.Text().contains(PUMP_HELD_BY_COOLDOWN_MESSAGE))
+		{
+			m_DataHub->NoteFilterPumpCommandedOff();
 		}
 
 		ProcessControllerUpdates();

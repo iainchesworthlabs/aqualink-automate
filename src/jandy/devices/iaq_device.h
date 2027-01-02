@@ -230,6 +230,9 @@ namespace AqualinkAutomate::Devices
 		// Report the chlorinator % that a button of the AquaPure page shows.
 		void ReportChlorinatorSetpoint(std::string_view button_name) const;
 
+		// Report the second pool set point that a button of the page for the set points shows.
+		void ReportSecondPoolSetpoint(std::string_view button_name) const;
+
 		void ProcessMainStatus(const Messages::IAQMessage_MainStatus& msg);
 		void ProcessAuxStatus(const Messages::IAQMessage_AuxStatus& msg) const;
 

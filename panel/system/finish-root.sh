@@ -14,7 +14,7 @@ panel=$root/opt/panel
 
 rm -rf "$panel"
 mkdir -p "$panel/web" "$panel/languages" "$root/mnt/log"
-for program in start restart demo-server.py kiosk.py calibrate.py touchmap.py update.py panel.py pairing.py connection.py authority.py language.py theme.py tracing.py dhcp.sh; do
+for program in start restart demo-server.py kiosk.py calibrate.py touchmap.py fingers.py update.py panel.py pairing.py reporting.py connection.py authority.py language.py theme.py tracing.py slots.py upgrade.py dhcp.sh; do
   install -m 755 "$here/$program" "$panel/$program"
 done
 install -m 644 "$here/panel.html" "$panel/"

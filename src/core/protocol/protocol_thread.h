@@ -63,27 +63,39 @@ namespace AqualinkAutomate::Protocol
 		/// the bytes it reads from the port.  Returns true if work was performed.
 		bool Receive(std::span<const uint8_t> bytes);
 
+		/// How long the controller waits for a reply.
+		enum class ReplyTime
+		{
+			Short,	///< It soon polls the next address: a reply that is not ready in REPLY_TIME_LIMIT is dropped.
+			Long	///< It waits for this answer, for example for a number that it asked for.
+		};
+
+		/// From the last byte of a message to the reply.  The controller waits for approximately
+		/// 50 ms, and a network link uses a part of that in each direction.
+		static constexpr std::chrono::milliseconds REPLY_TIME_LIMIT{ 20 };
+
 		/// Send a message.  A reply queued by a message handler is sent once every message
 		/// already received has been handled; any other message is sent straight away.  Bytes
 		/// that the port does not accept are sent a few milliseconds later, or by the next Poll().
 		///
 		/// A reply is dropped if another message arrived after the one it answers.  The
 		/// controller has stopped waiting by then, and takes whatever it hears next as the
-		/// answer of the address it is polling now.
-		void EnqueueWrite(std::vector<uint8_t> buffer);
+		/// answer of the address it is polling now.  For the same reason, a reply with a Short time
+		/// is dropped if the computer stopped the app for a moment while it handled the message.
+		void EnqueueWrite(std::vector<uint8_t> buffer, ReplyTime reply_time = ReplyTime::Short);
 
 		template<typename MESSAGE_PUBLISHER>
-		void ConnectWriteSignal()
+		void ConnectWriteSignal(ReplyTime reply_time = ReplyTime::Short)
 		{
 			if (auto publisher = MESSAGE_PUBLISHER::GetPublisher())
 			{
 				m_WriteSignalConnections.push_back(publisher->connect(
-					[this](typename MESSAGE_PUBLISHER::PublisherRef payload)
+					[this, reply_time](typename MESSAGE_PUBLISHER::PublisherRef payload)
 					{
 						std::vector<uint8_t> buffer;
 						if (payload.get().Serialize(buffer) && !buffer.empty())
 						{
-							EnqueueWrite(std::move(buffer));
+							EnqueueWrite(std::move(buffer), reply_time);
 						}
 					}
 				));
@@ -141,7 +153,13 @@ namespace AqualinkAutomate::Protocol
 		std::shared_ptr<Serial::SerialPort> m_SerialPort;
 		std::shared_ptr<Kernel::StatisticsHub> m_StatisticsHub;
 
-		std::deque<std::vector<uint8_t>> m_WriteQueue;
+		struct QueuedWrite
+		{
+			std::vector<uint8_t> buffer;
+			// For a reply: when the message that it answers arrived.
+			std::optional<std::chrono::steady_clock::time_point> answers_message_of;
+		};
+		std::deque<QueuedWrite> m_WriteQueue;
 
 		ReadOps_SerialBufferType m_SerialBuffer;
 
@@ -159,6 +177,9 @@ namespace AqualinkAutomate::Protocol
 
 		// True while received messages are being passed to their handlers.
 		bool m_IsDispatching{ false };
+
+		// When the message that is handled now arrived.
+		std::optional<std::chrono::steady_clock::time_point> m_HandledMessageArrival;
 
 		// True while handling a message that a later one has already followed.
 		bool m_IsReplyTooLate{ false };

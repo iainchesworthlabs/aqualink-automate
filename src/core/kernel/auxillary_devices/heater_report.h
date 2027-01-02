@@ -4,6 +4,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string_view>
 
 #include <nlohmann/json.hpp>
 
@@ -33,6 +34,9 @@ namespace AqualinkAutomate::Kernel
 		Offline,
 		Unknown
 	};
+
+	// Human-readable ENGLISH name, used in the alert detail text.
+	std::string_view HeaterFaultName(HeaterFaults fault);
 
 	// What a heater unit itself reports on the bus, as distinct from HeaterStatuses, which is
 	// the panel's view of the thermostat.
