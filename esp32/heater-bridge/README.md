@@ -68,6 +68,7 @@ tracy-import-chrome heater-bridge-trace.json heater-bridge.tracy
 - A gas lockout, or 90 seconds without data, opens the gas cut-off. Only a person can permit gas again.
 - Above the limit of the heat pump (a setting, 30 °C at first, at most 32 °C) gas heats alone. This is normal and not reported as a fault.
 - An optional rule lets gas help when the heat pump alone would need too long. It uses the measured rise of the water temperature, and it is off at first.
+- The panel sees a fault for a heater that is silent, does not start, or is locked out until a person permits it again.
 - A heater that stopped waits 5 minutes before it starts again.
 
 ## Before it can run real heaters

@@ -313,7 +313,7 @@ namespace
 		// Only a person brings gas back: first at the heater, then here.
 		rig.gas.InjectFault(MockGasHeater::Fault::None);
 		rig.Run(10 * MINUTE);
-		CHECK(!rig.Out().gas_demand && (0 == rig.Out().report.faults));
+		CHECK(!rig.Out().gas_demand && (JxiFault::FIELD_INTERLOCK == rig.Out().report.faults));
 		rig.controller.ResetGas();
 		rig.Run(2 * MINUTE);
 		CHECK(rig.Burns());
@@ -388,6 +388,30 @@ namespace
 		slow.controller.Choose(SessionChoice::NoGas);
 		slow.Run(MINUTE);
 		CHECK(!slow.Out().gas_demand);
+	}
+
+	void APanelSeesAHeaterThatIsSilentOrDoesNotStart()
+	{
+		for (const auto fault : { MockHeatPump::Fault::DoesNotStart, MockHeatPump::Fault::NoData })
+		{
+			Rig rig;
+			rig.controller.Settings({ SpaHeater::HeatPumpOnly, false, 39, 8, 120, 30 });
+			rig.heat_pump.InjectFault(fault);
+			rig.Spa(260, 300);
+			rig.Run(MINUTE);
+			CHECK(0 == rig.Out().report.faults);
+			rig.Run(11 * MINUTE);
+			CHECK((0 != (rig.Out().alerts & Alert::NO_HEAT)) && (JxiFault::FIELD_INTERLOCK == rig.Out().report.faults));
+		}
+
+		Rig rig;
+		rig.gas.InjectFault(MockGasHeater::Fault::NoData);
+		rig.Run(2 * MINUTE);
+		CHECK((Alert::GAS_SILENT == rig.Out().alerts) && (JxiFault::FIELD_INTERLOCK == rig.Out().report.faults));
+		rig.gas.InjectFault(MockGasHeater::Fault::None);
+		rig.controller.ResetGas();
+		rig.Run(MINUTE);
+		CHECK(0 == rig.Out().report.faults);
 	}
 
 	void AHeatPumpThatRunsAgainIsNoFault()
@@ -688,6 +712,7 @@ int main()
 		{ "SilentGasHeaterIsCutOff", SilentGasHeaterIsCutOff },
 		{ "GasTakesOverFromAFaultyHeatPump", GasTakesOverFromAFaultyHeatPump },
 		{ "GasHelpsWhenTheHeatPumpIsTooSlow", GasHelpsWhenTheHeatPumpIsTooSlow },
+		{ "APanelSeesAHeaterThatIsSilentOrDoesNotStart", APanelSeesAHeaterThatIsSilentOrDoesNotStart },
 		{ "AHeatPumpThatRunsAgainIsNoFault", AHeatPumpThatRunsAgainIsNoFault },
 		{ "AProbeAfterAPauseDoesNotRenewTheOldRequest", AProbeAfterAPauseDoesNotRenewTheOldRequest },
 		{ "AnOldRequestDoesNotHeatAfterAPause", AnOldRequestDoesNotHeatAfterAPause },
