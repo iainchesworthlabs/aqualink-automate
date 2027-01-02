@@ -351,8 +351,11 @@ the program of the pump, unless you marked it as a filtration run.
 The app does not start the run, and it obeys a person:
 
 - If you switch the pump off in the app, it stays off until the next run.
-- If you switch the pump off in the iAqualink app while a heater cools down, it also stays off. The
-  panel answers with "Pump will remain on during heater cool down.", and the app reads this message.
+- If you switch the pump off at a OneTouch or in the iAqualink app while a heater cools down, it also
+  stays off. The panel answers with "Pump will remain on during heater cool down.", and the app reads
+  this message.
+- If you switch the spa off, the run continues. The panel first cools the heater, and then goes back
+  to the pool.
 - If the pump stops and there is no cause from a heater, the app thinks that a person did it.
   The pump stays off until the next run.
 - In Service or Timeout mode, the app does not switch the pump.
@@ -791,7 +794,7 @@ During a cooldown:
 
 If the panel does not finish in 15 minutes, the command is `Unconfirmed`, and you can send it again.
 
-In a recording of an RS-8 Combo REV T, the filter pump stayed on for 9 min 49 s after the command, and spa mode went off at once. During that time the panel sent no message that names a cooldown. The app thus cannot see a cooldown that starts with a command from another controller, unless the panel shows the pump as changing. The same panel makes the filter pump light flash in the Serial Adapter poll during a cooldown (seen on 2026-12-27). The `***` on the OneTouch is an assumption: no recording shows it during a cooldown yet.
+In a recording of an RS-8 Combo REV T, the filter pump stayed on for 9 min 49 s after the command, and spa mode went off at once. During that time the panel sent no message that names a cooldown. The app thus cannot see a cooldown that starts with a command from another controller, unless the panel shows the pump as changing. The same panel makes the filter pump light flash in the Serial Adapter poll during a cooldown (seen on 2026-12-27). The training emulator of the manufacturer (RS-8 Combo, T.0.1) shows `***` on the OneTouch.
 
 #### What the panel does by itself
 

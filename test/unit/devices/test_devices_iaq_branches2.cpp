@@ -246,20 +246,18 @@ BOOST_AUTO_TEST_CASE(MessageOfAHeaterCooldown_TellsThatSomebodySwitchedThePumpOf
 		payload.push_back(0x00);
 		return Build(MessageIds::IAQ_MessageLong, payload);
 	};
-	const auto is_noted_after = [&](const std::string& text, Kernel::CirculationModes mode)
+	const auto is_noted_after = [&](const std::string& text)
 	{
 		Test::MockReplayHarness harness;
 		const auto data_hub = harness.DataHub();
-		data_hub->CirculationMode = mode;
 		IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/false);
 		harness.Replay({ message_long(text) });
 		return data_hub->FilterPumpCommandedOffAt().has_value();
 	};
 
-	const std::string cooldown_message{ "Pump will remain on\nduring heater cool down." };
-	BOOST_CHECK(is_noted_after(cooldown_message, Kernel::CirculationModes::Pool));
-	BOOST_CHECK(!is_noted_after(cooldown_message, Kernel::CirculationModes::Spa));
-	BOOST_CHECK(!is_noted_after(" ", Kernel::CirculationModes::Pool));
+	BOOST_CHECK(is_noted_after("Pump will remain on\nduring heater cool down."));
+	BOOST_CHECK(!is_noted_after("Spa will remain on\nduring heater cool down."));
+	BOOST_CHECK(!is_noted_after(" "));
 }
 
 BOOST_AUTO_TEST_CASE(PageAndTableMessages_ForOutOfRangeLines_AreDroppedNotIndexed)

@@ -429,8 +429,7 @@ namespace AqualinkAutomate::Devices
 			LogInfo(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): The panel shows the message '{}'", DeviceId(), msg.Text()); });
 		}
 
-		// In spa mode, the person can have switched spa mode off, and not the pump.
-		if ((nullptr != m_DataHub) && msg.Text().contains(PUMP_HELD_BY_COOLDOWN_MESSAGE) && !m_DataHub->SpaMode())
+		if ((nullptr != m_DataHub) && msg.Text().contains(PUMP_HELD_BY_COOLDOWN_MESSAGE))
 		{
 			m_DataHub->NoteFilterPumpCommandedOff();
 		}
