@@ -30,7 +30,6 @@ namespace AqualinkAutomate::Devices::IAQ
 		constexpr uint8_t PAGE_HOME{ 0x01 };
 		constexpr uint8_t PAGE_MENU{ 0x0f };
 		constexpr uint8_t PAGE_SYSTEM_SETUP{ 0x14 };
-		constexpr uint8_t PAGE_SET_TEMP_ONE_BODY{ 0x39 };
 
 		constexpr std::string_view FREEZE_BUTTON{ "Freeze" };
 		constexpr std::string_view SECOND_BUTTON{ "Temp2" };
@@ -55,16 +54,21 @@ namespace AqualinkAutomate::Devices::IAQ
 			return std::nullopt;
 		}
 
-		// The button shows its value after the name: "Temp2?60".
 		std::optional<int> SecondValue(const PageModel& page)
 		{
 			const auto index = FindButton(page, SECOND_BUTTON);
-			return index.has_value()
-				? OneTouch::FirstNumber(std::string_view{ page.Buttons().at(index.value()).name }.substr(SECOND_BUTTON.size()))
-				: std::nullopt;
+			return index.has_value() ? SecondPoolDegrees(page.Buttons().at(index.value()).name) : std::nullopt;
 		}
 	}
 	// unnamed namespace
+
+	std::optional<int> SecondPoolDegrees(std::string_view button_name)
+	{
+		const auto text = Utility::TrimWhitespace(button_name);
+		return text.starts_with(SECOND_BUTTON)
+			? OneTouch::FirstNumber(std::string_view{ text }.substr(SECOND_BUTTON.size()))
+			: std::nullopt;
+	}
 
 	Capabilities::ActuationResult SetPointWriter::Queue(Kernel::PanelSetPoint set_point, uint8_t degrees, bool can_transmit, bool channel_busy, const JandyDeviceType& device_id)
 	{
@@ -181,7 +185,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		}
 
 		const auto id = page.PageId();
-		if (id == (IsFreeze() ? FREEZE_PROTECTION_PAGE_ID : PAGE_SET_TEMP_ONE_BODY))
+		if (id == (IsFreeze() ? FREEZE_PROTECTION_PAGE_ID : ONE_BODY_SET_POINTS_PAGE_ID))
 		{
 			OnValuePage(page, first_line, sink, device_id);
 		}
@@ -205,7 +209,7 @@ namespace AqualinkAutomate::Devices::IAQ
 
 	void SetPointWriter::StepSubmit(const PageModel& page, ICommandSink& sink)
 	{
-		if (page.PageId() != (IsFreeze() ? FREEZE_PROTECTION_PAGE_ID : PAGE_SET_TEMP_ONE_BODY))
+		if (page.PageId() != (IsFreeze() ? FREEZE_PROTECTION_PAGE_ID : ONE_BODY_SET_POINTS_PAGE_ID))
 		{
 			m_Phase = Phase::Navigate;
 			return;
