@@ -76,7 +76,7 @@ The ESP32 comes before the heaters' own protection and never replaces it. All of
 | Panel silent | 12 s (the rules stop after 10 s) | By itself |
 | Water temperature not known | 15 s (the rules stop after 10 s) | By itself |
 | Water too hot | 41 °C, or 33 °C while the heat pump is on | By itself |
-| A contact does not open or close | 500 ms | A person, `reset_safety` |
+| A contact stays closed after the guard opened it | 500 ms | A person, `reset_safety` |
 | Restarts after a fault | 3 | A person, `reset_safety` |
 
 - The guard also makes a pulse for an external watchdog circuit. Without the pulse, that circuit must release both relays.
