@@ -376,7 +376,7 @@ async function captureAnonymous(browser) {
       await page.request.post('/api/wall-panels/report', {
         data: { id: 'a'.repeat(32), version: '0.17.2', phase: 'idle', percent: 0, problem: '', handled: '' },
       });
-      await gotoRoute(page, 'settings');
+      await page.locator('.nav-link', { hasText: 'Settings' }).click();
       const card = page.locator('#settings-wall-panels');
       await card.getByText('Older than the app').waitFor({ timeout: 10_000 });
       await card.screenshot(png('webui-settings-wall-panels.png'));

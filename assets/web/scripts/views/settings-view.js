@@ -108,6 +108,7 @@ function settingsView() {
         // under Settings (not Diagnostics). Fetched once on init; profiling state
         // also refreshes on each control action.
         matter: { enabled: false },
+        mqtt: { enabled: false },       // for the warning about devices that show two times
         matterSensors: [],
         matterSensorsError: '',
         _storedMatterSensors: [],
@@ -550,6 +551,9 @@ function settingsView() {
                 if (!resp.ok) return;
                 this.matter = await resp.json();
                 this.$nextTick(() => this._renderMatterQr());
+                if (!this.matter.enabled) return;
+                const mqtt = await fetch('/api/diagnostics/mqtt');
+                if (mqtt.ok) this.mqtt = await mqtt.json();
             } catch (_) { /* offline / disabled: keep defaults */ }
         },
 
