@@ -182,7 +182,7 @@ test('the optional sensors for home apps are off by default, and a choice is sav
   try {
     await page.goto('/#settings');
     const choices = page.getByTestId('matter-sensors').getByRole('checkbox');
-    await expect(choices).toHaveCount(4);
+    await expect(choices).toHaveCount(5);
     const freeze = page.getByTestId('matter-sensors').getByRole('checkbox', { name: 'Freeze protection' });
     await expect(freeze).not.toBeChecked();
     await freeze.check();

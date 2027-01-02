@@ -276,7 +276,7 @@ add-on would lose its network isolation and its **Network** port settings. Only 
 install the bridge use the host network. The bridge uses the image of the main add-on. Its
 status port (`48099`) is available only on the host itself.
 
-To add optional sensors for the home app, use **Settings → Smart Home (Matter)** in the main web UI.
+To add optional sensors or the chlorinator to the home app, use **Settings → Smart Home (Matter)** in the main web UI.
 See [Optional sensors](MATTER.md#optional-sensors).
 
 The Matter card in the main web UI continues to show "Matter disabled", because the bridge is

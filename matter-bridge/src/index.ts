@@ -9,7 +9,7 @@ import { loadConfig } from "./config.js";
 import { AqualinkClient, type WsEvent } from "./aqualink-client.js";
 import { MatterBridge } from "./bridge.js";
 import { startStatusServer } from "./status-server.js";
-import { hiddenDeviceIds, parseDevices, parseStateSensors, parseTemperatureSensors, POOL_PROBLEM } from "./device-map.js";
+import { chlorinatorSelected, hiddenDeviceIds, parseDevices, parseStateSensors, parseTemperatureSensors, POOL_PROBLEM } from "./device-map.js";
 
 const log = (msg: string) => console.log(`[matter-bridge] ${msg}`);
 
@@ -26,7 +26,7 @@ async function waitForApi(client: AqualinkClient): Promise<void> {
 async function refresh(client: AqualinkClient, bridge: MatterBridge): Promise<void> {
   try {
     const [snapshot, buttons] = await Promise.all([client.getEquipment(), client.getButtons()]);
-    await bridge.syncDevices(parseDevices(snapshot, hiddenDeviceIds(buttons)));
+    await bridge.syncDevices(parseDevices(snapshot, hiddenDeviceIds(buttons)), chlorinatorSelected(snapshot));
     await bridge.syncTemperatures(parseTemperatureSensors(snapshot.temperatures));
     const needsAlerts = snapshot.configuration?.matter_sensors?.includes(POOL_PROBLEM) === true;
     await bridge.syncStateSensors(parseStateSensors(snapshot, needsAlerts ? await client.getActiveAlerts() : undefined));

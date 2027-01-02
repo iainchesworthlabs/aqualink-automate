@@ -248,6 +248,12 @@ BOOST_AUTO_TEST_CASE(Test_HttpRoutes_ApiEquipment_ChemistryNestedShape_WithChlor
 
 	const auto json_response = nlohmann::json::parse(resp.body());
 
+	// The Matter bridge gets the chlorinator from its own group, not from the auxiliaries.
+	const auto& chlorinators = json_response["devices"]["chlorinators"];
+	BOOST_REQUIRE_EQUAL(1, chlorinators.size());
+	BOOST_CHECK_EQUAL("AquaPure", chlorinators[0]["display_label"]);
+	BOOST_CHECK(json_response["devices"]["auxillaries"].is_null());
+
 	BOOST_REQUIRE(json_response.contains("chemistry"));
 	const auto& chemistry = json_response["chemistry"];
 
